@@ -46,6 +46,20 @@ Validation behavior:
 - If the worker deletes the final remaining job profile, the user stays on the main app screen, which informs the user that there is no job profile
 and prompts the user to create one in the sidebar
 
+### 6) Database export
+- The App Settings screen includes an Export Database button.
+- The Android file picker lets the user choose the backup location and filename.
+- The picker can be cancelled without changing the app database.
+- A database backup is suggested as `mwht_db1.db`; sequential names are selected when existing copies can be inspected.
+- The settings screen reports success, failure, or cancellation after the export attempt.
+
+### 7) Database import
+- The App Settings screen lets the user select a `.db` backup and confirm replacement of current profiles and work sessions.
+- The selected database is checked for the current SQLCipher key, required tables, and SQLite integrity before it replaces the active database.
+- The existing database is retained as a rollback copy until the imported database has been opened and validated.
+- Cancelling either the picker or replacement confirmation leaves the current database unchanged.
+- Because database keys are stored in Android Keystore, backups can currently be restored only by the installation that created them.
+
 ## Files changed
 - lib/main.dart
   - Replaced template counter app with:

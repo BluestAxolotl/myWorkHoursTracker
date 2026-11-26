@@ -31,40 +31,15 @@ class JobProfileDatabase {
     try {
       password = await DatabaseKeyManager.getDatabasePassword();
       // SQLCipher initialization hook: the resolved password is supplied here when the database connection is opened.
-      _database = await openDatabase(
-        path,
-        password: password,
-        version: _databaseVersion,
-        onCreate: (Database db, int version) async {
-          await _createSchema(db);
-        },
-        onUpgrade: (Database db, int oldVersion, int newVersion) async {
-          await _upgradeSchema(db, oldVersion, newVersion);
-        },
-        onOpen: (Database db) async {
-          await db.execute('PRAGMA foreign_keys = ON;');
-        },
-      );
+      _database = await _openDatabaseAtPath(path, password);
       await _validateOpenedDatabase(_database!);
     } on DatabaseException {
       if (await databaseExists(path)) {
         await _quarantineUnreadableDatabase(path);
         await DatabaseKeyManager.clearStoredDatabasePassword();
-        final String freshPassword = await DatabaseKeyManager.getDatabasePassword();
-        _database = await openDatabase(
-          path,
-          password: freshPassword,
-          version: _databaseVersion,
-          onCreate: (Database db, int version) async {
-            await _createSchema(db);
-          },
-          onUpgrade: (Database db, int oldVersion, int newVersion) async {
-            await _upgradeSchema(db, oldVersion, newVersion);
-          },
-          onOpen: (Database db) async {
-            await db.execute('PRAGMA foreign_keys = ON;');
-          },
-        );
+        final String freshPassword =
+            await DatabaseKeyManager.getDatabasePassword();
+        _database = await _openDatabaseAtPath(path, freshPassword);
         await _validateOpenedDatabase(_database!);
       } else {
         rethrow;
@@ -73,6 +48,91 @@ class JobProfileDatabase {
       password = null;
     }
     return _database!;
+  }
+
+  Future<String> get databasePath async {
+    final String dbDirectory = await getDatabasesPath();
+    return p.join(dbDirectory, _databaseName);
+  }
+
+  Future<void> copyDatabaseTo(String destinationPath) async {
+    final String sourcePath = await databasePath;
+    await database;
+    await closeDatabase();
+    try {
+      await File(sourcePath).copy(destinationPath);
+    } finally {
+      await database;
+    }
+  }
+
+  Future<void> importDatabaseFrom(String sourcePath) async {
+    final String targetPath = await databasePath;
+    final String absoluteSource = p.normalize(p.absolute(sourcePath));
+    final String absoluteTarget = p.normalize(p.absolute(targetPath));
+    if (p.equals(absoluteSource, absoluteTarget)) {
+      throw ArgumentError('The selected file is the active database.');
+    }
+
+    final File sourceFile = File(sourcePath);
+    if (!await sourceFile.exists()) {
+      throw FileSystemException(
+        'The selected database file does not exist.',
+        sourcePath,
+      );
+    }
+
+    await database;
+    final String password = await DatabaseKeyManager.getDatabasePassword();
+    final String suffix = DateTime.now().microsecondsSinceEpoch.toString();
+    final File stagedFile = File('$targetPath.import_$suffix');
+    final File rollbackFile = File('$targetPath.rollback_$suffix');
+    bool replacementStarted = false;
+
+    try {
+      await sourceFile.copy(stagedFile.path);
+      final Database stagedDatabase = await openDatabase(
+        stagedFile.path,
+        password: password,
+        readOnly: true,
+      );
+      try {
+        await _validateImportedDatabase(stagedDatabase);
+      } finally {
+        await stagedDatabase.close();
+      }
+
+      await closeDatabase();
+      await File(targetPath).copy(rollbackFile.path);
+      replacementStarted = true;
+      await stagedFile.copy(targetPath);
+
+      final Database importedDatabase = await _openDatabaseAtPath(
+        targetPath,
+        password,
+      );
+      try {
+        await _validateImportedDatabase(importedDatabase);
+      } catch (_) {
+        await importedDatabase.close();
+        rethrow;
+      }
+      _database = importedDatabase;
+    } catch (_) {
+      if (replacementStarted && await rollbackFile.exists()) {
+        await closeDatabase();
+        await rollbackFile.copy(targetPath);
+        await database;
+      }
+      rethrow;
+    } finally {
+      if (await stagedFile.exists()) {
+        await stagedFile.delete();
+      }
+      if (await rollbackFile.exists()) {
+        await rollbackFile.delete();
+      }
+    }
   }
 
   Future<void> closeDatabase() async {
@@ -87,13 +147,61 @@ class JobProfileDatabase {
     await db.rawQuery('SELECT 1;');
   }
 
+  Future<Database> _openDatabaseAtPath(String path, String password) {
+    return openDatabase(
+      path,
+      password: password,
+      version: _databaseVersion,
+      onCreate: (Database db, int version) async {
+        await _createSchema(db);
+      },
+      onUpgrade: (Database db, int oldVersion, int newVersion) async {
+        await _upgradeSchema(db, oldVersion, newVersion);
+      },
+      onOpen: (Database db) async {
+        await db.execute('PRAGMA foreign_keys = ON;');
+      },
+    );
+  }
+
+  Future<void> _validateImportedDatabase(Database db) async {
+    await _validateOpenedDatabase(db);
+    final List<Map<String, Object?>> tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table';",
+    );
+    final Set<String> tableNames = tables
+        .map((Map<String, Object?> row) => row['name'])
+        .whereType<String>()
+        .toSet();
+    const Set<String> requiredTables = <String>{
+      _jobProfilesTable,
+      _workSessionsTable,
+      _tempWorkSessionsTable,
+    };
+    if (!tableNames.containsAll(requiredTables)) {
+      throw const FormatException(
+        'The selected file is not a work-hours database.',
+      );
+    }
+
+    final List<Map<String, Object?>> integrity = await db.rawQuery(
+      'PRAGMA integrity_check;',
+    );
+    if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+      throw const FormatException(
+        'The selected database failed its integrity check.',
+      );
+    }
+  }
+
   Future<void> _quarantineUnreadableDatabase(String path) async {
     final File databaseFile = File(path);
     if (!await databaseFile.exists()) {
       return;
     }
 
-    final String backupPath = '$path.unreadable_${DateTime.now().millisecondsSinceEpoch}';
+    final String backupPath =
+        '$path.unreadable_${DateTime.now().millisecondsSinceEpoch}';
     try {
       await databaseFile.rename(backupPath);
     } on FileSystemException {
@@ -173,7 +281,11 @@ class JobProfileDatabase {
     ''');
   }
 
-  Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
+  Future<void> _upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
     if (oldVersion < 4) {
       // Migrate job_profiles table: rename pay_day_* columns to pay_period_end_*
       await db.execute('''
@@ -210,7 +322,9 @@ class JobProfileDatabase {
 
       // Drop old table and rename new one
       await db.execute('DROP TABLE $_jobProfilesTable');
-      await db.execute('ALTER TABLE ${_jobProfilesTable}_new RENAME TO $_jobProfilesTable');
+      await db.execute(
+        'ALTER TABLE ${_jobProfilesTable}_new RENAME TO $_jobProfilesTable',
+      );
 
       // Recreate other tables
       await db.execute('DROP TABLE IF EXISTS $_tempWorkSessionsTable');
@@ -360,7 +474,9 @@ class JobProfileDatabase {
     return WorkSession.fromMap(rows.first);
   }
 
-  Future<WorkSession?> getMostRecentFinalizedWorkSession(int jobProfileId) async {
+  Future<WorkSession?> getMostRecentFinalizedWorkSession(
+    int jobProfileId,
+  ) async {
     final Database db = await database;
     final List<Map<String, Object?>> rows = await db.query(
       _workSessionsTable,
@@ -375,7 +491,9 @@ class JobProfileDatabase {
     return WorkSession.fromMap(rows.first);
   }
 
-  Future<List<WorkSession>> getFinalizedWorkSessionsForProfile(int jobProfileId) async {
+  Future<List<WorkSession>> getFinalizedWorkSessionsForProfile(
+    int jobProfileId,
+  ) async {
     final Database db = await database;
     final List<Map<String, Object?>> rows = await db.query(
       _workSessionsTable,
