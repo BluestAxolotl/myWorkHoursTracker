@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite_sqlcipher/sqflite.dart';
@@ -55,12 +56,12 @@ class JobProfileDatabase {
     return p.join(dbDirectory, _databaseName);
   }
 
-  Future<void> copyDatabaseTo(String destinationPath) async {
+  Future<Uint8List> readDatabaseBytes() async {
     final String sourcePath = await databasePath;
     await database;
     await closeDatabase();
     try {
-      await File(sourcePath).copy(destinationPath);
+      return await File(sourcePath).readAsBytes();
     } finally {
       await database;
     }

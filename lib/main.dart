@@ -90,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSettings _settings = AppSettings.fallback;
   List<JobProfile> _jobProfiles = <JobProfile>[];
   int? _selectedProfileId;
+  int _databaseImportRevision = 0;
   @override
   void initState() {
     super.initState();
@@ -217,6 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) {
       setState(() {
         _selectedProfileId = null;
+        _databaseImportRevision++;
       });
     }
     await _refreshProfilesFromDb();
@@ -648,6 +650,7 @@ class _HomeScreenState extends State<HomeScreen> {
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: JobProfileLongForm(
+                key: ValueKey<int>(_databaseImportRevision),
                 profile: selectedProfile,
                 appSettings: _settings,
               ),
