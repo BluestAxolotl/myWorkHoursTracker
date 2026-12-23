@@ -3,6 +3,8 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'create_job_profile_page.dart';
+import 'database_export_service.dart';
+import 'database_import_service.dart';
 import 'job_profile.dart';
 import 'job_profile_database.dart';
 import 'job_profile_details_page.dart';
@@ -15,10 +17,7 @@ const List<String> _dateFormats = <String>[
   'YYYY-MM-DD',
 ];
 
-const List<String> _timeFormats = <String>[
-  '12 hr',
-  '24 hr',
-];
+const List<String> _timeFormats = <String>['12 hr', '24 hr'];
 // TODO: Add option for user to input custom currency symbol in case theirs is not in the list, and validate that input is not empty and does not contain whitespace. For now we just fallback to default currency if their desired currency is not in the list.
 const List<String> _currencySymbols = <String>[
   r'$', // r (raw string) escapes the dollar sign
@@ -91,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSettings _settings = AppSettings.fallback;
   List<JobProfile> _jobProfiles = <JobProfile>[];
   int? _selectedProfileId;
+  int _databaseImportRevision = 0;
   @override
   void initState() {
     super.initState();
@@ -151,7 +151,9 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _settings = loadedSettings;
       _jobProfiles = loadedProfiles;
-      _selectedProfileId = loadedProfiles.isEmpty ? null : loadedProfiles.first.id;
+      _selectedProfileId = loadedProfiles.isEmpty
+          ? null
+          : loadedProfiles.first.id;
       // User is taken to app settings on first launch or if settings failed to load, otherwise show main screen
       _showSettingsAsHome = !hasInitializedSettings;
       _isLoading = false;
@@ -208,6 +210,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _refreshProfilesAfterDatabaseImport() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_jobProfileOrderKey);
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _selectedProfileId = null;
+        _databaseImportRevision++;
+      });
+    }
+    await _refreshProfilesFromDb();
+  }
+
   Future<void> _saveSettings(AppSettings settings) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -238,7 +254,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refreshProfilesFromDb() async {
     try {
-      final List<JobProfile> profilesFromDb = await JobProfileDatabase.instance.getAllJobProfiles();
+      final List<JobProfile> profilesFromDb = await JobProfileDatabase.instance
+          .getAllJobProfiles();
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<String> savedOrderRaw =
           prefs.getStringList(_jobProfileOrderKey) ?? <String>[];
@@ -259,7 +276,9 @@ class _HomeScreenState extends State<HomeScreen> {
           _selectedProfileId = null;
           return;
         }
-        final bool selectedExists = _jobProfiles.any((JobProfile p) => p.id == _selectedProfileId);
+        final bool selectedExists = _jobProfiles.any(
+          (JobProfile p) => p.id == _selectedProfileId,
+        );
         if (!selectedExists) {
           _selectedProfileId = _jobProfiles.first.id;
         }
@@ -307,7 +326,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final JobProfile? updated = await Navigator.of(context).push<JobProfile>(
       MaterialPageRoute<JobProfile>(
-        builder: (BuildContext context) => CreateJobProfilePage(initialProfile: profile),
+        builder: (BuildContext context) =>
+            CreateJobProfilePage(initialProfile: profile),
       ),
     );
 
@@ -327,7 +347,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _deleteProfileById(int id) async {
-    final int index = _jobProfiles.indexWhere((JobProfile profile) => profile.id == id);
+    final int index = _jobProfiles.indexWhere(
+      (JobProfile profile) => profile.id == id,
+    );
     if (index == -1) {
       return;
     }
@@ -398,13 +420,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Opens the settings page and waits for it to pop with updated settings, then saves those settings if they are not null.
   Future<void> _openSettingsPage() async {
-    final AppSettings? savedSettings = await Navigator.of(context).push<AppSettings>(
-      MaterialPageRoute<AppSettings>(
-        builder: (BuildContext context) => SettingsPage(
-          initialSettings: _settings,
-        ),
-      ),
-    );
+    final AppSettings? savedSettings = await Navigator.of(context)
+        .push<AppSettings>(
+          MaterialPageRoute<AppSettings>(
+            builder: (BuildContext context) => SettingsPage(
+              initialSettings: _settings,
+              onDatabaseImported: _refreshProfilesAfterDatabaseImport,
+            ),
+          ),
+        );
 
     if (savedSettings == null) {
       return;
@@ -416,9 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_showSettingsAsHome) {
@@ -427,23 +449,22 @@ class _HomeScreenState extends State<HomeScreen> {
         onSavedInline: (AppSettings settings) async {
           await _saveSettings(settings);
         },
+        onDatabaseImported: _refreshProfilesAfterDatabaseImport,
       );
     }
 
     final JobProfile? selectedProfile = _selectedProfileId == null
-      ? null
-      : _jobProfiles
-          .where((JobProfile profile) => profile.id == _selectedProfileId)
-          .cast<JobProfile?>()
-          .firstOrNull;
+        ? null
+        : _jobProfiles
+              .where((JobProfile profile) => profile.id == _selectedProfileId)
+              .cast<JobProfile?>()
+              .firstOrNull;
 
     // Long form page title is job profile name but app name otherwise
     final String pageTitle = selectedProfile?.name ?? 'Work Hours Tracker';
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(pageTitle),
-      ),
+      appBar: AppBar(title: Text(pageTitle)),
       drawer: Drawer(
         child: SafeArea(
           child: Column(
@@ -480,10 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: EdgeInsets.only(left: 2, top: 2),
                         child: Text(
                           'Drag profile rows to reorder',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
                         ),
                       ),
                     if (_jobProfiles.isNotEmpty)
@@ -491,10 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: EdgeInsets.only(left: 2, top: 2),
                         child: Text(
                           'Swipe right to edit, left to delete',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
                         ),
                       ),
                   ],
@@ -509,80 +524,88 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemCount: _jobProfiles.length,
                     onReorder: _reorderSidebarProfiles,
                     itemBuilder: (BuildContext context, int index) {
-                    final JobProfile profile = _jobProfiles[index];
-                    final int? profileId = profile.id;
+                      final JobProfile profile = _jobProfiles[index];
+                      final int? profileId = profile.id;
 
-                    final Widget listTile = ListTile(
-                      selected: _selectedProfileId == profile.id,
-                      title: Text(profile.name),
-                      onTap: () {
-                        setState(() {
-                          _selectedProfileId = profile.id;
-                        });
-                        Navigator.of(context).pop();
-                      },
+                      final Widget listTile = ListTile(
+                        selected: _selectedProfileId == profile.id,
+                        title: Text(profile.name),
+                        onTap: () {
+                          setState(() {
+                            _selectedProfileId = profile.id;
+                          });
+                          Navigator.of(context).pop();
+                        },
                         trailing: ReorderableDragStartListener(
                           index: index,
                           child: const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 8),
                             child: Icon(Icons.drag_handle),
                           ),
-                      ),
-                    );
+                        ),
+                      );
 
-                    if (profileId == null) {
-                      return SizedBox(
+                      if (profileId == null) {
+                        return SizedBox(
+                          key: ValueKey<int?>(profile.id),
+                          child: listTile,
+                        );
+                      }
+
+                      return Slidable(
                         key: ValueKey<int?>(profile.id),
+                        startActionPane: ActionPane(
+                          motion: const ScrollMotion(),
+                          extentRatio: 0.22,
+                          children: <Widget>[
+                            CustomSlidableAction(
+                              onPressed: (_) {
+                                _openEditJobProfile(profile);
+                              },
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onPrimary,
+                              padding: const EdgeInsets.all(10),
+                              borderRadius: BorderRadius.circular(8),
+                              child: const Center(
+                                child: SizedBox.square(
+                                  dimension: 24,
+                                  child: Icon(Icons.edit),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        endActionPane: ActionPane(
+                          motion: const ScrollMotion(),
+                          extentRatio: 0.22,
+                          children: <Widget>[
+                            CustomSlidableAction(
+                              onPressed: (_) {
+                                _confirmAndDeleteProfile(profile);
+                              },
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onError,
+                              padding: const EdgeInsets.all(10),
+                              borderRadius: BorderRadius.circular(8),
+                              child: const Center(
+                                child: SizedBox.square(
+                                  dimension: 24,
+                                  child: Icon(Icons.delete),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         child: listTile,
                       );
-                    }
-
-                    return Slidable(
-                      key: ValueKey<int?>(profile.id),
-                      startActionPane: ActionPane(
-                        motion: const ScrollMotion(),
-                        extentRatio: 0.22,
-                        children: <Widget>[
-                          CustomSlidableAction(
-                            onPressed: (_) {
-                              _openEditJobProfile(profile);
-                            },
-                            backgroundColor: Theme.of(context).colorScheme.primary,
-                            foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                            padding: const EdgeInsets.all(10),
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Center(
-                              child: SizedBox.square(
-                                dimension: 24,
-                                child: Icon(Icons.edit),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      endActionPane: ActionPane(
-                        motion: const ScrollMotion(),
-                        extentRatio: 0.22,
-                        children: <Widget>[
-                          CustomSlidableAction(
-                            onPressed: (_) {
-                              _confirmAndDeleteProfile(profile);
-                            },
-                            backgroundColor: Theme.of(context).colorScheme.error,
-                            foregroundColor: Theme.of(context).colorScheme.onError,
-                            padding: const EdgeInsets.all(10),
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Center(
-                              child: SizedBox.square(
-                                dimension: 24,
-                                child: Icon(Icons.delete),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      child: listTile,
-                    );
                     },
                   ),
                 ),
@@ -618,19 +641,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )
           : selectedProfile == null
-              ? const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Center(
-                    child: Text('Select a job profile from the sidebar.'),
-                  ),
-                )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: JobProfileLongForm(
-                    profile: selectedProfile,
-                    appSettings: _settings,
-                  ),
-                ),
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: Text('Select a job profile from the sidebar.'),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: JobProfileLongForm(
+                key: ValueKey<int>(_databaseImportRevision),
+                profile: selectedProfile,
+                appSettings: _settings,
+              ),
+            ),
     );
   }
 }
@@ -643,16 +667,19 @@ extension _FirstOrNullExtension<T> on Iterable<T> {
     return first;
   }
 }
+
 // Separate page for editing app settings, which can be used both as a standalone page or as a home screen for first time users who haven't initialized settings yet.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.initialSettings,
     this.onSavedInline,
+    this.onDatabaseImported,
   });
 
   final AppSettings initialSettings;
   final Future<void> Function(AppSettings settings)? onSavedInline;
+  final Future<void> Function()? onDatabaseImported;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -664,6 +691,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _selectedDateFormat;
   String? _selectedTimeFormat;
   String? _selectedCurrency;
+  bool _isExporting = false;
+  bool _isImporting = false;
 
   @override
   void initState() {
@@ -690,9 +719,9 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Settings saved.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Settings saved.')));
       return;
     }
 
@@ -702,12 +731,111 @@ class _SettingsPageState extends State<SettingsPage> {
     Navigator.of(context).pop<AppSettings>(updated);
   }
 
+  Future<void> _handleExportDatabase() async {
+    if (_isExporting || _isImporting) {
+      return;
+    }
+
+    setState(() {
+      _isExporting = true;
+    });
+
+    String? exportedPath;
+    Object? exportError;
+    try {
+      exportedPath = await DatabaseExportService().exportDatabase();
+    } catch (error) {
+      exportError = error;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _isExporting = false;
+    });
+
+    final String message;
+    if (exportError != null) {
+      message = 'Database export failed. Please try again.';
+    } else if (exportedPath == null) {
+      message = 'Database export cancelled.';
+    } else {
+      message = 'Database exported successfully.';
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _handleImportDatabase() async {
+    if (_isExporting || _isImporting) {
+      return;
+    }
+
+    setState(() {
+      _isImporting = true;
+    });
+
+    String message;
+    try {
+      final DatabaseImportService importService = DatabaseImportService();
+      final String? sourcePath = await importService.pickDatabaseFile();
+      if (sourcePath == null) {
+        message = 'Database import cancelled.';
+      } else {
+        if (!mounted) {
+          return;
+        }
+        final bool? confirmed = await showDialog<bool>(
+          context: context,
+          builder: (BuildContext dialogContext) => AlertDialog(
+            title: const Text('Replace current database?'),
+            content: const Text(
+              'Importing this backup replaces all current job profiles and work sessions. Only a backup created by this installation can be restored.',
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Replace'),
+              ),
+            ],
+          ),
+        );
+
+        if (confirmed != true) {
+          message = 'Database import cancelled.';
+        } else {
+          await importService.restoreDatabase(sourcePath);
+          await widget.onDatabaseImported?.call();
+          message = 'Database imported successfully.';
+        }
+      }
+    } catch (_) {
+      message =
+          'Database import failed. Use a valid backup created by this installation.';
+    }
+
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isImporting = false;
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('App Settings'),
-      ),
+      appBar: AppBar(title: const Text('App Settings')),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Form(
@@ -779,8 +907,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 },
                 builder: (FormFieldState<String> field) {
                   return Autocomplete<String>(
-                    initialValue:
-                        TextEditingValue(text: field.value ?? ''),
+                    initialValue: TextEditingValue(text: field.value ?? ''),
                     optionsBuilder: (TextEditingValue textEditingValue) {
                       final String query = textEditingValue.text.trim();
                       if (query.isEmpty) {
@@ -797,67 +924,106 @@ class _SettingsPageState extends State<SettingsPage> {
                       });
                       field.didChange(selection);
                     },
-                    fieldViewBuilder: (
-                      BuildContext context,
-                      TextEditingController textEditingController,
-                      FocusNode focusNode,
-                      VoidCallback onFieldSubmitted,
-                    ) {
-                      return TextFormField(
-                        controller: textEditingController,
-                        focusNode: focusNode,
-                        decoration: InputDecoration(
-                          labelText: 'Currency symbol',
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            tooltip: 'Show currency options',
-                            onPressed: () {
-                              FocusScope.of(context).requestFocus(focusNode);
-                            },
-                            icon: const Icon(Icons.arrow_drop_down),
-                          ),
-                        ),
-                        onChanged: (String value) {
-                          if (value != field.value) {
-                            setState(() {
-                              _selectedCurrency = null;
-                            });
-                            field.didChange(null);
-                          }
-                        },
-                        onFieldSubmitted: (_) => onFieldSubmitted(),
-                      );
-                    },
-                    optionsViewBuilder: (
-                      BuildContext context,
-                      AutocompleteOnSelected<String> onSelected,
-                      Iterable<String> options,
-                    ) {
-                      return Align(
-                        alignment: Alignment.topLeft,
-                        child: Material(
-                          elevation: 4,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 220),
-                            child: ListView.builder(
-                              padding: EdgeInsets.zero,
-                              itemCount: options.length,
-                              itemBuilder: (BuildContext context, int index) {
-                                final String option = options.elementAt(index);
-                                return ListTile(
-                                  title: Text(option),
-                                  onTap: () => onSelected(option),
-                                );
-                              },
+                    fieldViewBuilder:
+                        (
+                          BuildContext context,
+                          TextEditingController textEditingController,
+                          FocusNode focusNode,
+                          VoidCallback onFieldSubmitted,
+                        ) {
+                          return TextFormField(
+                            controller: textEditingController,
+                            focusNode: focusNode,
+                            decoration: InputDecoration(
+                              labelText: 'Currency symbol',
+                              border: const OutlineInputBorder(),
+                              suffixIcon: IconButton(
+                                tooltip: 'Show currency options',
+                                onPressed: () {
+                                  FocusScope.of(
+                                    context,
+                                  ).requestFocus(focusNode);
+                                },
+                                icon: const Icon(Icons.arrow_drop_down),
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
+                            onChanged: (String value) {
+                              if (value != field.value) {
+                                setState(() {
+                                  _selectedCurrency = null;
+                                });
+                                field.didChange(null);
+                              }
+                            },
+                            onFieldSubmitted: (_) => onFieldSubmitted(),
+                          );
+                        },
+                    optionsViewBuilder:
+                        (
+                          BuildContext context,
+                          AutocompleteOnSelected<String> onSelected,
+                          Iterable<String> options,
+                        ) {
+                          return Align(
+                            alignment: Alignment.topLeft,
+                            child: Material(
+                              elevation: 4,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxHeight: 220,
+                                ),
+                                child: ListView.builder(
+                                  padding: EdgeInsets.zero,
+                                  itemCount: options.length,
+                                  itemBuilder:
+                                      (BuildContext context, int index) {
+                                        final String option = options.elementAt(
+                                          index,
+                                        );
+                                        return ListTile(
+                                          title: Text(option),
+                                          onTap: () => onSelected(option),
+                                        );
+                                      },
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                   );
                 },
               ),
               const Spacer(),
+              OutlinedButton.icon(
+                onPressed: _isExporting || _isImporting
+                    ? null
+                    : _handleImportDatabase,
+                icon: _isImporting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.upload_file),
+                label: Text(
+                  _isImporting ? 'Importing database...' : 'Import Database',
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _isExporting || _isImporting
+                    ? null
+                    : _handleExportDatabase,
+                icon: _isExporting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download),
+                label: Text(
+                  _isExporting ? 'Exporting database...' : 'Export Database',
+                ),
+              ),
+              const SizedBox(height: 12),
               FilledButton(
                 onPressed: _handleSave,
                 child: const Text('Save Settings'),
