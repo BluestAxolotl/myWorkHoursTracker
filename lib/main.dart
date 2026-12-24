@@ -18,6 +18,7 @@ const List<String> _dateFormats = <String>[
 ];
 
 const List<String> _timeFormats = <String>['12 hr', '24 hr'];
+const int _defaultThemeSeedColor = 0xFF3F51B5;
 const String _creditsCurrency = 'credits';
 const List<String> _currencySymbols = <String>[
   r'$', // r (raw string) escapes the dollar sign
@@ -45,11 +46,15 @@ class AppSettings {
     required this.dateFormat,
     required this.timeFormat,
     required this.currencySymbol,
+    this.themeSeedColor = _defaultThemeSeedColor,
+    this.isDarkMode = false,
   });
 
   final String dateFormat;
   final String timeFormat;
   final String currencySymbol;
+  final int themeSeedColor;
+  final bool isDarkMode;
   String get currencyDisplaySymbol =>
       currencySymbol == _creditsCurrency ? '' : currencySymbol;
 
@@ -60,23 +65,45 @@ class AppSettings {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  AppSettings _themeSettings = AppSettings.fallback;
+
+  void _updateThemeSettings(AppSettings settings) {
+    setState(() {
+      _themeSettings = settings;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Work Hours Tracker',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Color(_themeSettings.themeSeedColor),
+          brightness: _themeSettings.isDarkMode
+              ? Brightness.dark
+              : Brightness.light,
+        ),
       ),
-      home: const SecurityGate(child: HomeScreen()),
+      home: SecurityGate(
+        child: HomeScreen(onSettingsChanged: _updateThemeSettings),
+      ),
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.onSettingsChanged});
+
+  final ValueChanged<AppSettings> onSettingsChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -86,6 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
   static const String _dateFormatKey = 'app_settings_date_format';
   static const String _timeFormatKey = 'app_settings_time_format';
   static const String _currencySymbolKey = 'app_settings_currency_symbol';
+  static const String _themeSeedColorKey = 'app_settings_theme_seed_color';
+  static const String _darkModeKey = 'app_settings_dark_mode';
   static const String _jobProfileOrderKey = 'job_profile_order_v1';
 
   bool _isLoading = true;
@@ -114,6 +143,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final String? savedDateFormat = prefs.getString(_dateFormatKey);
       final String? savedTimeFormat = prefs.getString(_timeFormatKey);
       final String? savedCurrencySymbol = prefs.getString(_currencySymbolKey);
+      final int? savedThemeSeedColor = prefs.getInt(_themeSeedColorKey);
+      final bool? savedDarkMode = prefs.getBool(_darkModeKey);
 
       // True if all settings are non-null
       hasInitializedSettings =
@@ -127,6 +158,9 @@ class _HomeScreenState extends State<HomeScreen> {
         timeFormat: savedTimeFormat ?? AppSettings.fallback.timeFormat,
         currencySymbol:
             savedCurrencySymbol ?? AppSettings.fallback.currencySymbol,
+        themeSeedColor:
+            savedThemeSeedColor ?? AppSettings.fallback.themeSeedColor,
+        isDarkMode: savedDarkMode ?? AppSettings.fallback.isDarkMode,
       );
     } catch (_) {
       // If any error occurs during loading (e.g. data corruption), fallback to defaults
@@ -154,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) {
       return;
     }
+    widget.onSettingsChanged(loadedSettings);
     // Update state with loaded settings and profiles. If settings were never initialized, show settings page as home, otherwise show main screen.
     setState(() {
       _settings = loadedSettings;
@@ -238,6 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
       await prefs.setString(_dateFormatKey, settings.dateFormat);
       await prefs.setString(_timeFormatKey, settings.timeFormat);
       await prefs.setString(_currencySymbolKey, settings.currencySymbol);
+      await prefs.setInt(_themeSeedColorKey, settings.themeSeedColor);
+      await prefs.setBool(_darkModeKey, settings.isDarkMode);
     } catch (_) {
       if (!mounted) {
         return;
@@ -253,6 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) {
       return;
     }
+    widget.onSettingsChanged(settings);
     // Update settings in state and return to main screen if we were on the settings page as home
     setState(() {
       _settings = settings;
@@ -784,6 +822,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _selectedDateFormat;
   String? _selectedTimeFormat;
   String? _selectedCurrency;
+  late int _selectedThemeSeedColor;
+  late bool _isDarkMode;
   bool _isExporting = false;
   bool _isImporting = false;
 
@@ -793,6 +833,23 @@ class _SettingsPageState extends State<SettingsPage> {
     _selectedDateFormat = widget.initialSettings.dateFormat;
     _selectedTimeFormat = widget.initialSettings.timeFormat;
     _selectedCurrency = widget.initialSettings.currencySymbol;
+    _selectedThemeSeedColor = widget.initialSettings.themeSeedColor;
+    _isDarkMode = widget.initialSettings.isDarkMode;
+  }
+
+  Future<void> _chooseAccentColor() async {
+    final Color? selectedColor = await showDialog<Color>(
+      context: context,
+      builder: (BuildContext context) =>
+          _ThemeColorPickerDialog(initialColor: Color(_selectedThemeSeedColor)),
+    );
+    if (selectedColor == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _selectedThemeSeedColor = selectedColor.toARGB32();
+    });
   }
 
   Future<void> _handleSave() async {
@@ -805,6 +862,8 @@ class _SettingsPageState extends State<SettingsPage> {
       dateFormat: _selectedDateFormat!,
       timeFormat: _selectedTimeFormat!,
       currencySymbol: _selectedCurrency!,
+      themeSeedColor: _selectedThemeSeedColor,
+      isDarkMode: _isDarkMode,
     );
 
     if (widget.onSavedInline != null) {
@@ -933,8 +992,7 @@ class _SettingsPageState extends State<SettingsPage> {
         padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: ListView(
             children: <Widget>[
               DropdownButtonFormField<String>(
                 initialValue: _selectedDateFormat,
@@ -1086,7 +1144,45 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
-              const Spacer(),
+              const SizedBox(height: 24),
+              Text(
+                'Customize UI Color Theme',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey<String>('theme_color_button'),
+                onPressed: _chooseAccentColor,
+                icon: Icon(
+                  Icons.palette_outlined,
+                  color: Color(_selectedThemeSeedColor),
+                ),
+                label: Text(
+                  'Choose accent color  #${_selectedThemeSeedColor.toRadixString(16).substring(2).toUpperCase()}',
+                ),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const <ButtonSegment<bool>>[
+                  ButtonSegment<bool>(
+                    value: false,
+                    label: Text('Light Mode'),
+                    icon: Icon(Icons.light_mode),
+                  ),
+                  ButtonSegment<bool>(
+                    value: true,
+                    label: Text('Dark Mode'),
+                    icon: Icon(Icons.dark_mode),
+                  ),
+                ],
+                selected: <bool>{_isDarkMode},
+                onSelectionChanged: (Set<bool> selection) {
+                  setState(() {
+                    _isDarkMode = selection.single;
+                  });
+                },
+              ),
+              const SizedBox(height: 24),
               OutlinedButton.icon(
                 onPressed: _isExporting || _isImporting
                     ? null
@@ -1126,5 +1222,238 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+}
+
+class _ThemeColorPickerDialog extends StatefulWidget {
+  const _ThemeColorPickerDialog({required this.initialColor});
+
+  final Color initialColor;
+
+  @override
+  State<_ThemeColorPickerDialog> createState() =>
+      _ThemeColorPickerDialogState();
+}
+
+class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
+  late HSVColor _selectedColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedColor = HSVColor.fromColor(widget.initialColor);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = _selectedColor.toColor();
+    final String hexColor = color
+        .toARGB32()
+        .toRadixString(16)
+        .substring(2)
+        .toUpperCase();
+
+    return AlertDialog(
+      title: const Text('Choose accent color'),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                CircleAvatar(backgroundColor: color, radius: 20),
+                const SizedBox(width: 12),
+                Text('#$hexColor'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _SaturationValuePicker(
+              key: const ValueKey<String>('theme_color_sv_picker'),
+              color: _selectedColor,
+              onChanged: (HSVColor color) {
+                setState(() {
+                  _selectedColor = color;
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                const Text('Hue'),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        child: Container(
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(3),
+                            gradient: const LinearGradient(
+                              colors: <Color>[
+                                Colors.red,
+                                Colors.yellow,
+                                Colors.green,
+                                Colors.cyan,
+                                Colors.blue,
+                                Color(0xFFFF00FF),
+                                Colors.red,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: Colors.transparent,
+                          inactiveTrackColor: Colors.transparent,
+                          thumbColor: color,
+                        ),
+                        child: Slider(
+                          key: const ValueKey<String>('theme_color_hue_slider'),
+                          value: _selectedColor.hue
+                              .clamp(0.0, 360.0)
+                              .toDouble(),
+                          min: 0,
+                          max: 360,
+                          divisions: 360,
+                          onChanged: (double hue) {
+                            setState(() {
+                              _selectedColor = _selectedColor.withHue(hue);
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop<Color>(color),
+          child: const Text('Use Color'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaturationValuePicker extends StatelessWidget {
+  const _SaturationValuePicker({
+    super.key,
+    required this.color,
+    required this.onChanged,
+  });
+
+  final HSVColor color;
+  final ValueChanged<HSVColor> onChanged;
+
+  HSVColor _colorAt(Offset position, Size size) {
+    final double saturation = (position.dx / size.width)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final double value = (1 - position.dy / size.height)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    return color.withSaturation(saturation).withValue(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 2,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final Size size = constraints.biggest;
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (TapDownDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              onPanDown: (DragDownDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              onPanUpdate: (DragUpdateDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              child: CustomPaint(
+                painter: _SaturationValuePickerPainter(color),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SaturationValuePickerPainter extends CustomPainter {
+  const _SaturationValuePickerPainter(this.color);
+
+  final HSVColor color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()..color = HSVColor.fromAHSV(1, color.hue, 1, 1).toColor(),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: <Color>[Colors.white, Colors.transparent],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Colors.transparent, Colors.black],
+        ).createShader(rect),
+    );
+
+    final Offset selector = Offset(
+      color.saturation * size.width,
+      (1 - color.value) * size.height,
+    );
+    canvas.drawCircle(
+      selector,
+      8,
+      Paint()
+        ..color = Colors.black
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    canvas.drawCircle(
+      selector,
+      6,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SaturationValuePickerPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
