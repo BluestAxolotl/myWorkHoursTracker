@@ -8,70 +8,120 @@ import 'package:myworkhourstracker/main.dart';
 import 'package:myworkhourstracker/work_session.dart';
 
 void main() {
-  testWidgets('current work session label updates for the active profile only', (
-    WidgetTester tester,
-  ) async {
-    final JobProfile profileWithDraft = JobProfile(
-      id: 1,
-      name: 'Profile A',
-      payRate: 18.00,
-      payPeriod: PayPeriod.weekly,
-      overtimePaid: false,
-    );
-    final JobProfile profileWithoutDraft = JobProfile(
-      id: 2,
-      name: 'Profile B',
-      payRate: 20.00,
-      payPeriod: PayPeriod.weekly,
-      overtimePaid: false,
-    );
+  testWidgets(
+    'profile sections show pull-to-refresh guidance after load failure',
+    (WidgetTester tester) async {
+      const JobProfile profile = JobProfile(
+        id: 1,
+        name: 'Profile A',
+        payRate: 18.00,
+        payPeriod: PayPeriod.weekly,
+        overtimePaid: false,
+      );
+      const AppSettings testSettings = AppSettings(
+        dateFormat: 'MM/DD/YYYY',
+        timeFormat: '12 hr',
+        currencySymbol: r'$',
+      );
 
-    final ValueNotifier<bool> showDraftProfile = ValueNotifier<bool>(true);
-
-    Future<bool> loadDraftState(int profileId) async {
-      return profileId == profileWithDraft.id;
-    }
-
-    const AppSettings testSettings = AppSettings(
-      dateFormat: 'MM/DD/YYYY',
-      timeFormat: '12 hr',
-      currencySymbol: r'$',
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ValueListenableBuilder<bool>(
-          valueListenable: showDraftProfile,
-          builder: (BuildContext context, bool showingDraftProfile, Widget? _) {
-            return Scaffold(
-              body: SingleChildScrollView(
-                child: JobProfileLongForm(
-                  profile: showingDraftProfile
-                      ? profileWithDraft
-                      : profileWithoutDraft,
-                  hasOpenDraftLoader: loadDraftState,
-                  totalsSessionsLoader: (_) async => <WorkSession>[],
-                  now: DateTime(2026, 5, 10),
-                  appSettings: testSettings,
-                ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: JobProfileLongForm(
+                profile: profile,
+                hasOpenDraftLoader: (_) async => false,
+                totalsSessionsLoader: (_) async =>
+                    throw StateError('Unable to load sessions'),
+                appSettings: testSettings,
               ),
-            );
-          },
+            ),
+          ),
         ),
-      ),
-    );
+      );
+      await tester.pumpAndSettle();
 
-    await tester.pumpAndSettle();
+      expect(
+        find.text('Could not load totals. Pull down to retry.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Could not load calendar. Pull down to retry.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Could not load graph. Pull down to retry.'),
+        findsOneWidget,
+      );
+    },
+  );
 
-    expect(find.text('Edit Current Work Session'), findsOneWidget);
+  testWidgets(
+    'current work session label updates for the active profile only',
+    (WidgetTester tester) async {
+      final JobProfile profileWithDraft = JobProfile(
+        id: 1,
+        name: 'Profile A',
+        payRate: 18.00,
+        payPeriod: PayPeriod.weekly,
+        overtimePaid: false,
+      );
+      final JobProfile profileWithoutDraft = JobProfile(
+        id: 2,
+        name: 'Profile B',
+        payRate: 20.00,
+        payPeriod: PayPeriod.weekly,
+        overtimePaid: false,
+      );
 
-    showDraftProfile.value = false;
-    await tester.pump();
-    await tester.pumpAndSettle();
+      final ValueNotifier<bool> showDraftProfile = ValueNotifier<bool>(true);
 
-    expect(find.text('Create Current Work Session'), findsOneWidget);
-    expect(find.text('Edit Current Work Session'), findsNothing);
-  });
+      Future<bool> loadDraftState(int profileId) async {
+        return profileId == profileWithDraft.id;
+      }
+
+      const AppSettings testSettings = AppSettings(
+        dateFormat: 'MM/DD/YYYY',
+        timeFormat: '12 hr',
+        currencySymbol: r'$',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<bool>(
+            valueListenable: showDraftProfile,
+            builder:
+                (BuildContext context, bool showingDraftProfile, Widget? _) {
+                  return Scaffold(
+                    body: SingleChildScrollView(
+                      child: JobProfileLongForm(
+                        profile: showingDraftProfile
+                            ? profileWithDraft
+                            : profileWithoutDraft,
+                        hasOpenDraftLoader: loadDraftState,
+                        totalsSessionsLoader: (_) async => <WorkSession>[],
+                        now: DateTime(2026, 5, 10),
+                        appSettings: testSettings,
+                      ),
+                    ),
+                  );
+                },
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Current Work Session'), findsOneWidget);
+
+      showDraftProfile.value = false;
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create Current Work Session'), findsOneWidget);
+      expect(find.text('Edit Current Work Session'), findsNothing);
+    },
+  );
 
   testWidgets('totals pay period updates when the profile pay period changes', (
     WidgetTester tester,
@@ -88,7 +138,9 @@ void main() {
       payPeriod: PayPeriod.biweekly,
     );
 
-    final ValueNotifier<JobProfile> activeProfile = ValueNotifier<JobProfile>(weeklyProfile);
+    final ValueNotifier<JobProfile> activeProfile = ValueNotifier<JobProfile>(
+      weeklyProfile,
+    );
 
     Future<List<WorkSession>> loadSessions(int profileId) async {
       return <WorkSession>[
@@ -299,7 +351,10 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    final Finder graphCard = find.widgetWithText(Card, 'Hours & earnings graph');
+    final Finder graphCard = find.widgetWithText(
+      Card,
+      'Hours & earnings graph',
+    );
     expect(graphCard, findsOneWidget);
     await tester.ensureVisible(graphCard);
     expect(
@@ -307,18 +362,28 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.descendant(of: graphCard, matching: find.text('Monthly')));
+    await tester.tap(
+      find.descendant(of: graphCard, matching: find.text('Monthly')),
+    );
     await tester.pumpAndSettle();
 
     expect(
-      find.descendant(of: graphCard, matching: find.textContaining('Monthly trend')),
+      find.descendant(
+        of: graphCard,
+        matching: find.textContaining('Monthly trend'),
+      ),
       findsOneWidget,
     );
 
-    await tester.tap(find.descendant(of: graphCard, matching: find.text('Yearly')));
+    await tester.tap(
+      find.descendant(of: graphCard, matching: find.text('Yearly')),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.descendant(of: graphCard, matching: find.text('Yearly trend')), findsOneWidget);
+    expect(
+      find.descendant(of: graphCard, matching: find.text('Yearly trend')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('graph point tap shows a detail box', (
@@ -376,7 +441,10 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    final Finder graphCard = find.widgetWithText(Card, 'Hours & earnings graph');
+    final Finder graphCard = find.widgetWithText(
+      Card,
+      'Hours & earnings graph',
+    );
     expect(graphCard, findsOneWidget);
     await tester.ensureVisible(graphCard);
 
@@ -387,10 +455,12 @@ void main() {
     await tester.tapAt(Offset(chartRect.left + 20, chartRect.top + 72));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('job-profile-graph-detail-box')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('job-profile-graph-detail-box')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Regular hours: 8.00h'), findsOneWidget);
     expect(find.textContaining('Overtime hours: 4.00h'), findsOneWidget);
     expect(find.textContaining('Total pay: 140.00'), findsOneWidget);
   });
-
 }

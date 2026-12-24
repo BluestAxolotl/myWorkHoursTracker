@@ -30,6 +30,7 @@ class JobProfileGraphSection extends StatefulWidget {
 class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
   JobProfileGraphViewModel? _viewModel;
   bool _isLoading = true;
+  bool _loadFailed = false;
   int? _selectedPointIndex;
 
   @override
@@ -39,22 +40,32 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
   }
 
   Future<void> _loadViewModel() async {
-    final JobProfileGraphViewModel vm = await JobProfileGraphViewModel.create(
-      profile: widget.profile,
-      now: widget.now,
-      sessionsLoader: widget.totalsSessionsLoader,
-    );
+    try {
+      final JobProfileGraphViewModel vm = await JobProfileGraphViewModel.create(
+        profile: widget.profile,
+        now: widget.now,
+        sessionsLoader: widget.totalsSessionsLoader,
+      );
 
-    if (!mounted) {
-      return;
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _viewModel = vm;
+        _isLoading = false;
+        _loadFailed = false;
+      });
+
+      vm.addListener(_onVmChanged);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
-
-    setState(() {
-      _viewModel = vm;
-      _isLoading = false;
-    });
-
-    vm.addListener(_onVmChanged);
   }
 
   void _onVmChanged() {
@@ -86,6 +97,7 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
       _viewModel = null;
       setState(() {
         _isLoading = true;
+        _loadFailed = false;
         _selectedPointIndex = null;
       });
       _loadViewModel();
@@ -103,6 +115,18 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadFailed) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            'Could not load graph. Pull down to retry.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
     if (_isLoading || _viewModel == null) {
       return const SizedBox(
         width: double.infinity,
@@ -126,7 +150,11 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
           ),
         )
         .toList();
-    final int? selectedPointIndex = _selectedPointIndex != null && _selectedPointIndex! < seriesPoints.length ? _selectedPointIndex : null;
+    final int? selectedPointIndex =
+        _selectedPointIndex != null &&
+            _selectedPointIndex! < seriesPoints.length
+        ? _selectedPointIndex
+        : null;
 
     return Card(
       elevation: 0,
@@ -136,10 +164,7 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              'Hours & earnings graph',
-              style: theme.textTheme.titleMedium,
-            ),
+            Text('Hours & earnings graph', style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             ToggleButtons(
               isSelected: <bool>[
@@ -177,10 +202,7 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
               ],
             ),
             const SizedBox(height: 10),
-            Text(
-              _subtitleMain(vm),
-              style: theme.textTheme.titleSmall,
-            ),
+            Text(_subtitleMain(vm), style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             Text(
               _subtitleDetail(vm, widget.appSettings.dateFormat),
@@ -227,8 +249,11 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
                         _HoursAxis(
                           width: _HoursAxis.axisWidth,
                           axisColor: theme.colorScheme.outline,
-                          backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                          labelStyle: theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11),
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHighest,
+                          labelStyle:
+                              theme.textTheme.labelSmall ??
+                              const TextStyle(fontSize: 11),
                           textDirection: Directionality.of(context),
                           hoursMax: layout.hoursMax,
                         ),
@@ -239,7 +264,9 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
                               key: const ValueKey('job-profile-graph-chart'),
                               behavior: HitTestBehavior.translucent,
                               onTapDown: (TapDownDetails details) {
-                                final int? tappedIndex = layout.hitTest(details.localPosition);
+                                final int? tappedIndex = layout.hitTest(
+                                  details.localPosition,
+                                );
                                 if (tappedIndex != null) {
                                   _selectPoint(tappedIndex);
                                 }
@@ -255,9 +282,14 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
                                         points: seriesPoints,
                                         hoursColor: theme.colorScheme.primary,
                                         axisColor: theme.colorScheme.outline,
-                                        gridColor: theme.colorScheme.outlineVariant,
-                                        labelStyle: theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11),
-                                        textDirection: Directionality.of(context),
+                                        gridColor:
+                                            theme.colorScheme.outlineVariant,
+                                        labelStyle:
+                                            theme.textTheme.labelSmall ??
+                                            const TextStyle(fontSize: 11),
+                                        textDirection: Directionality.of(
+                                          context,
+                                        ),
                                         selectedPointIndex: selectedPointIndex,
                                         showAllLabels: showAllXAxisLabels,
                                       ),
@@ -266,8 +298,11 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
                                       _GraphDetailBox(
                                         point: seriesPoints[selectedPointIndex],
                                         width: layout.width,
-                                        pointOffset: layout.pointOffsets[selectedPointIndex],
-                                        currencySymbol: widget.appSettings.currencyDisplaySymbol,
+                                        pointOffset: layout
+                                            .pointOffsets[selectedPointIndex],
+                                        currencySymbol: widget
+                                            .appSettings
+                                            .currencyDisplaySymbol,
                                         showOvertimeLine: vm.showOvertimeLine,
                                         onClose: () => _selectPoint(null),
                                       ),
@@ -302,20 +337,24 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
   String _subtitleDetail(JobProfileGraphViewModel vm, String dateFormat) {
     switch (vm.viewMode) {
       case JobProfileGraphViewMode.payPeriod:
-        final PeriodWindow window = JobProfileTotalsCalculator.currentPayPeriodWindow(
-          vm.profile,
-          vm.today,
-        );
+        final PeriodWindow window =
+            JobProfileTotalsCalculator.currentPayPeriodWindow(
+              vm.profile,
+              vm.today,
+            );
         return formatDateRangeWithSetting(window.start, window.end, dateFormat);
       case JobProfileGraphViewMode.monthly:
-        final DateTime reference = vm.points.isNotEmpty ? vm.points.first.window.start : DateTime.now();
+        final DateTime reference = vm.points.isNotEmpty
+            ? vm.points.first.window.start
+            : DateTime.now();
         return DateFormat('MMMM yyyy').format(reference);
       case JobProfileGraphViewMode.yearly:
-        final int year = vm.points.isNotEmpty ? vm.points.first.window.start.year : DateTime.now().year;
+        final int year = vm.points.isNotEmpty
+            ? vm.points.first.window.start.year
+            : DateTime.now().year;
         return '$year';
     }
   }
-
 }
 
 class _HoursAxis extends StatelessWidget {
@@ -346,11 +385,15 @@ class _HoursAxis extends StatelessWidget {
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double chartTop = _TrendGraphPainter.topPadding;
-          final double chartBottom = constraints.maxHeight - _TrendGraphPainter.bottomPadding;
+          final double chartBottom =
+              constraints.maxHeight - _TrendGraphPainter.bottomPadding;
           final double chartHeight = chartBottom - chartTop;
 
           return Padding(
-            padding: EdgeInsets.only(top: chartTop, bottom: _TrendGraphPainter.bottomPadding),
+            padding: EdgeInsets.only(
+              top: chartTop,
+              bottom: _TrendGraphPainter.bottomPadding,
+            ),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(right: BorderSide(color: axisColor)),
@@ -359,7 +402,10 @@ class _HoursAxis extends StatelessWidget {
                 children: <Widget>[
                   for (int index = 0; index <= 4; index++)
                     Positioned(
-                      top: (chartHeight * (1 - (index / 4))).clamp(0.0, chartHeight - 16),
+                      top: (chartHeight * (1 - (index / 4))).clamp(
+                        0.0,
+                        chartHeight - 16,
+                      ),
                       left: 0,
                       right: 8,
                       child: Text(
@@ -470,7 +516,16 @@ class _TrendGraphPainter extends CustomPainter {
     final double chartBottom = size.height - bottomPadding;
     final double chartWidth = chartRight - chartLeft;
     final double chartHeight = chartBottom - chartTop;
-    final double hoursMax = max<double>(1, points.fold<double>(0, (double currentMax, _GraphSeriesPoint point) => max(currentMax, point.totalHours))) * 1.1;
+    final double hoursMax =
+        max<double>(
+          1,
+          points.fold<double>(
+            0,
+            (double currentMax, _GraphSeriesPoint point) =>
+                max(currentMax, point.totalHours),
+          ),
+        ) *
+        1.1;
 
     final Paint gridPaint = Paint()
       ..color = gridColor
@@ -493,7 +548,11 @@ class _TrendGraphPainter extends CustomPainter {
       ..strokeWidth = 3.2;
     final Paint pointPaint = Paint()..style = PaintingStyle.fill;
 
-    canvas.drawLine(Offset(chartLeft, chartBottom), Offset(chartRight, chartBottom), axisPaint);
+    canvas.drawLine(
+      Offset(chartLeft, chartBottom),
+      Offset(chartRight, chartBottom),
+      axisPaint,
+    );
 
     const int ticks = 4;
     for (int index = 0; index <= ticks; index++) {
@@ -510,7 +569,8 @@ class _TrendGraphPainter extends CustomPainter {
       final double x = points.length == 1
           ? chartLeft + (chartWidth / 2)
           : chartLeft + (chartWidth * (index / pointCount));
-      final double hoursY = chartBottom - ((point.totalHours / hoursMax) * chartHeight);
+      final double hoursY =
+          chartBottom - ((point.totalHours / hoursMax) * chartHeight);
       hoursPoints.add(Offset(x, hoursY));
     }
 
@@ -559,8 +619,8 @@ class _TrendGraphPainter extends CustomPainter {
         oldDelegate.hoursColor != hoursColor ||
         oldDelegate.axisColor != axisColor ||
         oldDelegate.gridColor != gridColor ||
-      oldDelegate.selectedPointIndex != selectedPointIndex ||
-      oldDelegate.showAllLabels != showAllLabels;
+        oldDelegate.selectedPointIndex != selectedPointIndex ||
+        oldDelegate.showAllLabels != showAllLabels;
   }
 
   void _drawPath(Canvas canvas, List<Offset> offsets, Paint paint) {
@@ -577,7 +637,6 @@ class _TrendGraphPainter extends CustomPainter {
   bool _shouldPaintLabel(int index, int pointCount) {
     return true;
   }
-
 }
 
 class _GraphChartLayout {
@@ -600,7 +659,16 @@ class _GraphChartLayout {
     final double chartTop = _TrendGraphPainter.topPadding;
     final double chartBottom = 280 - _TrendGraphPainter.bottomPadding;
     final double chartHeight = chartBottom - chartTop;
-    final double hoursMax = max<double>(1, points.fold<double>(0, (double currentMax, _GraphSeriesPoint point) => max(currentMax, point.totalHours))) * 1.1;
+    final double hoursMax =
+        max<double>(
+          1,
+          points.fold<double>(
+            0,
+            (double currentMax, _GraphSeriesPoint point) =>
+                max(currentMax, point.totalHours),
+          ),
+        ) *
+        1.1;
     final double pointCount = max(1, points.length - 1).toDouble();
     final List<Offset> pointOffsets = <Offset>[];
 
@@ -609,7 +677,8 @@ class _GraphChartLayout {
       final double x = points.length == 1
           ? chartLeft + ((chartRight - chartLeft) / 2)
           : chartLeft + ((chartRight - chartLeft) * (index / pointCount));
-      final double y = chartBottom - ((point.totalHours / hoursMax) * chartHeight);
+      final double y =
+          chartBottom - ((point.totalHours / hoursMax) * chartHeight);
       pointOffsets.add(Offset(x, y));
     }
 
@@ -662,8 +731,13 @@ class _GraphDetailBox extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     const double boxWidth = 220;
     const double boxHeight = 124;
-    final double left = (pointOffset.dx - (boxWidth / 2)).clamp(8.0, max(8.0, width - boxWidth - 8.0));
-    final double top = pointOffset.dy >= boxHeight + 24 ? pointOffset.dy - boxHeight - 12 : pointOffset.dy + 16;
+    final double left = (pointOffset.dx - (boxWidth / 2)).clamp(
+      8.0,
+      max(8.0, width - boxWidth - 8.0),
+    );
+    final double top = pointOffset.dy >= boxHeight + 24
+        ? pointOffset.dy - boxHeight - 12
+        : pointOffset.dy + 16;
 
     return Positioned(
       left: left,
@@ -697,7 +771,10 @@ class _GraphDetailBox extends StatelessWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     onPressed: onClose,
                     icon: const Icon(Icons.close, size: 18),
                     tooltip: 'Close details',
@@ -706,17 +783,27 @@ class _GraphDetailBox extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               if (showOvertimeLine) ...<Widget>[
-                Text('Regular hours: ${point.regularHours.toStringAsFixed(2)}h'),
-                Text('Overtime hours: ${point.overtimeHours.toStringAsFixed(2)}h'),
+                Text(
+                  'Regular hours: ${point.regularHours.toStringAsFixed(2)}h',
+                ),
+                Text(
+                  'Overtime hours: ${point.overtimeHours.toStringAsFixed(2)}h',
+                ),
               ] else
                 Text('Hours: ${point.totalHours.toStringAsFixed(2)}h'),
               const SizedBox(height: 4),
               if (showOvertimeLine) ...<Widget>[
-                Text('Regular pay: ${_formatMoney(point.regularPay, currencySymbol)}'),
+                Text(
+                  'Regular pay: ${_formatMoney(point.regularPay, currencySymbol)}',
+                ),
                 if (point.overtimeHours > 0)
-                  Text('Overtime pay: ${_formatMoney(point.overtimePay, currencySymbol)}'),
+                  Text(
+                    'Overtime pay: ${_formatMoney(point.overtimePay, currencySymbol)}',
+                  ),
               ],
-              Text('Total pay: ${_formatMoney(point.totalPay, currencySymbol)}'),
+              Text(
+                'Total pay: ${_formatMoney(point.totalPay, currencySymbol)}',
+              ),
             ],
           ),
         ),
