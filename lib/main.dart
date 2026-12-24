@@ -18,7 +18,7 @@ const List<String> _dateFormats = <String>[
 ];
 
 const List<String> _timeFormats = <String>['12 hr', '24 hr'];
-// TODO: Add option for user to input custom currency symbol in case theirs is not in the list, and validate that input is not empty and does not contain whitespace. For now we just fallback to default currency if their desired currency is not in the list.
+const String _creditsCurrency = 'credits';
 const List<String> _currencySymbols = <String>[
   r'$', // r (raw string) escapes the dollar sign
   '€',
@@ -33,6 +33,7 @@ const List<String> _currencySymbols = <String>[
   '₴',
   '₦',
   '₪',
+  _creditsCurrency,
 ];
 
 void main() {
@@ -49,6 +50,8 @@ class AppSettings {
   final String dateFormat;
   final String timeFormat;
   final String currencySymbol;
+  String get currencyDisplaySymbol =>
+      currencySymbol == _creditsCurrency ? '' : currencySymbol;
 
   static const AppSettings fallback = AppSettings(
     dateFormat: 'MM/DD/YYYY',
@@ -901,7 +904,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 initialValue: _selectedCurrency,
                 validator: (String? value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please select a currency symbol.';
+                    return 'Please select a currency.';
                   }
                   return null;
                 },
@@ -935,7 +938,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             controller: textEditingController,
                             focusNode: focusNode,
                             decoration: InputDecoration(
-                              labelText: 'Currency symbol',
+                              labelText: 'Currency',
                               border: const OutlineInputBorder(),
                               suffixIcon: IconButton(
                                 tooltip: 'Show currency options',

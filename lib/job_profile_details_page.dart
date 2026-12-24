@@ -350,7 +350,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
 
     final JobProfileTotalsViewModel vm = _viewModel!;
     final JobProfileTotalsSummary summary = vm.summary;
-    final String currency = widget.appSettings.currencySymbol;
+    final String currency = widget.appSettings.currencyDisplaySymbol;
     final bool showOvertimeBreakdown =
       widget.profile.overtimePaid && widget.profile.overtimeMode != null;
 

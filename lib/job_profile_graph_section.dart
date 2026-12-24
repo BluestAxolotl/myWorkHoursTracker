@@ -267,7 +267,7 @@ class JobProfileGraphSectionState extends State<JobProfileGraphSection> {
                                         point: seriesPoints[selectedPointIndex],
                                         width: layout.width,
                                         pointOffset: layout.pointOffsets[selectedPointIndex],
-                                        currencySymbol: widget.appSettings.currencySymbol,
+                                        currencySymbol: widget.appSettings.currencyDisplaySymbol,
                                         showOvertimeLine: vm.showOvertimeLine,
                                         onClose: () => _selectPoint(null),
                                       ),

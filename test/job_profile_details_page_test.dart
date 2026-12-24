@@ -356,7 +356,7 @@ void main() {
     const AppSettings testSettings = AppSettings(
       dateFormat: 'MM/DD/YYYY',
       timeFormat: '12 hr',
-      currencySymbol: r'$',
+      currencySymbol: 'credits',
     );
 
     await tester.pumpWidget(
@@ -390,7 +390,7 @@ void main() {
     expect(find.byKey(const ValueKey('job-profile-graph-detail-box')), findsOneWidget);
     expect(find.textContaining('Regular hours: 8.00h'), findsOneWidget);
     expect(find.textContaining('Overtime hours: 4.00h'), findsOneWidget);
-    expect(find.textContaining('Total pay: \$140.00'), findsOneWidget);
+    expect(find.textContaining('Total pay: 140.00'), findsOneWidget);
   });
 
 }
