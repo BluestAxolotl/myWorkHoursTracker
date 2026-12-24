@@ -24,6 +24,7 @@ The App Settings screen includes:
 - Time format drop-down (12 hr or 24 hr)
 - Combined currency search-and-selection field
 - Typing filters currency symbols in the same control used to pick the final value
+- UI accent color selection and a highlighted Light Mode/Dark Mode selector
 
 Validation behavior:
 - The worker must select every required input.
@@ -33,6 +34,7 @@ Validation behavior:
 ### 3) Save behavior
 - The Save Settings button writes all settings to SharedPreferences.
 - Existing saved values are overwritten with the latest selection.
+- Theme color and dark mode preferences apply app-wide and persist across launches.
 - If the write fails, a snack bar error message is shown.
 - Successful saving of settings takes user to job profile page, where changes to app settings can be seen
 
