@@ -12,8 +12,8 @@ import 'main.dart';
 import 'work_session.dart';
 
 // Injectable DB delete function for testing.
-Future<int> Function(int id) deleteFinalizedWorkSessionFn =
-    (int id) => JobProfileDatabase.instance.deleteFinalizedWorkSession(id);
+Future<int> Function(int id) deleteFinalizedWorkSessionFn = (int id) =>
+    JobProfileDatabase.instance.deleteFinalizedWorkSession(id);
 
 // Performs the backend deletion and refreshes the calendar/totals state.
 // Returns the updated slices for the `day` after the delete.
@@ -50,12 +50,14 @@ class JobProfileCalendarSection extends StatefulWidget {
   final DateTime? now;
 
   @override
-  State<JobProfileCalendarSection> createState() => _JobProfileCalendarSectionState();
+  State<JobProfileCalendarSection> createState() =>
+      _JobProfileCalendarSectionState();
 }
 
 class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
   JobProfileCalendarViewModel? _viewModel;
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _isTransitionLoading = false;
 
   @override
@@ -72,12 +74,13 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
       _viewModel?.dispose();
       _viewModel = null;
       _isLoading = true;
+      _loadFailed = false;
       _loadViewModel();
       return;
     }
 
     if (oldWidget.sessionRefreshToken != widget.sessionRefreshToken) {
-      _viewModel?.refreshCalendar();
+      _refreshCalendar();
       return;
     }
 
@@ -87,21 +90,49 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
   }
 
   Future<void> _loadViewModel() async {
-    final JobProfileCalendarViewModel viewModel = await JobProfileCalendarViewModel.create(
-      profile: widget.profile,
-      now: widget.now,
-      sessionsLoader: widget.sessionsLoader,
-    );
+    try {
+      final JobProfileCalendarViewModel viewModel =
+          await JobProfileCalendarViewModel.create(
+            profile: widget.profile,
+            now: widget.now,
+            sessionsLoader: widget.sessionsLoader,
+          );
 
-    if (!mounted) {
-      return;
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _viewModel = viewModel;
+        _isLoading = false;
+        _loadFailed = false;
+      });
+      viewModel.addListener(_onViewModelChanged);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
+  }
 
-    setState(() {
-      _viewModel = viewModel;
-      _isLoading = false;
-    });
-    viewModel.addListener(_onViewModelChanged);
+  Future<void> _refreshCalendar() async {
+    try {
+      await _viewModel?.refreshCalendar();
+      if (mounted) {
+        setState(() {
+          _loadFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadFailed = true;
+        });
+      }
+    }
   }
 
   void _onViewModelChanged() {
@@ -114,7 +145,8 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
     JobProfileCalendarViewModel viewModel,
     JobProfileCalendarViewMode selectedMode,
   ) async {
-    final bool showTransitionLoading = selectedMode == JobProfileCalendarViewMode.yearly;
+    final bool showTransitionLoading =
+        selectedMode == JobProfileCalendarViewMode.yearly;
 
     if (showTransitionLoading && mounted) {
       setState(() {
@@ -219,6 +251,18 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadFailed) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Could not load calendar. Pull down to retry.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
     if (_isLoading) {
       return const SizedBox(
         width: double.infinity,
@@ -248,7 +292,8 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
                   scrollDirection: Axis.horizontal,
                   child: ToggleButtons(
                     isSelected: <bool>[
-                      viewModel.viewMode == JobProfileCalendarViewMode.payPeriod,
+                      viewModel.viewMode ==
+                          JobProfileCalendarViewMode.payPeriod,
                       viewModel.viewMode == JobProfileCalendarViewMode.daily,
                       viewModel.viewMode == JobProfileCalendarViewMode.monthly,
                       viewModel.viewMode == JobProfileCalendarViewMode.yearly,
@@ -299,10 +344,10 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
                   viewModel.viewMode == JobProfileCalendarViewMode.payPeriod
                       ? 'Pay period: ${formatDateRangeWithSetting(viewModel.payPeriodWindow.start, viewModel.payPeriodWindow.end, widget.appSettings.dateFormat)}'
                       : viewModel.viewMode == JobProfileCalendarViewMode.daily
-                          ? 'Day: ${formatDateWithSetting(viewModel.referenceDate, widget.appSettings.dateFormat)}'
-                          : viewModel.viewMode == JobProfileCalendarViewMode.monthly
-                              ? 'Month: ${DateFormat('MMMM yyyy').format(viewModel.referenceDate)}'
-                              : 'Year: ${viewModel.referenceDate.year}',
+                      ? 'Day: ${formatDateWithSetting(viewModel.referenceDate, widget.appSettings.dateFormat)}'
+                      : viewModel.viewMode == JobProfileCalendarViewMode.monthly
+                      ? 'Month: ${DateFormat('MMMM yyyy').format(viewModel.referenceDate)}'
+                      : 'Year: ${viewModel.referenceDate.year}',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 10),
@@ -358,16 +403,15 @@ class _JobProfileCalendarSectionState extends State<JobProfileCalendarSection> {
         if (showLoadingOverlay)
           Positioned.fill(
             child: Container(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.72),
-              child: const Center(
-                child: CircularProgressIndicator(),
-              ),
+              color: Theme.of(
+                context,
+              ).colorScheme.surface.withValues(alpha: 0.72),
+              child: const Center(child: CircularProgressIndicator()),
             ),
           ),
       ],
     );
   }
-
 }
 
 bool _sameDay(DateTime a, DateTime b) {
@@ -399,9 +443,20 @@ class _DayRangeCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final DateTime gridStart = singleDay ? rangeStart : startOfWeek(rangeStart);
     final DateTime gridEnd = singleDay ? rangeEnd : endOfWeek(rangeEnd);
-    final List<DateTime> days = singleDay ? <DateTime>[rangeStart] : daysInRange(gridStart, gridEnd);
-    final Map<String, List<JobProfileCalendarSlice>> slicesByDay = buildCalendarSlicesByDay(profile, sessions);
-    final List<String> weekdayLabels = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final List<DateTime> days = singleDay
+        ? <DateTime>[rangeStart]
+        : daysInRange(gridStart, gridEnd);
+    final Map<String, List<JobProfileCalendarSlice>> slicesByDay =
+        buildCalendarSlicesByDay(profile, sessions);
+    final List<String> weekdayLabels = <String>[
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ];
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Column(
@@ -436,9 +491,11 @@ class _DayRangeCalendar extends StatelessWidget {
           ),
           itemBuilder: (BuildContext context, int index) {
             final DateTime day = days[index];
-            final bool inVisibleRange = !day.isBefore(rangeStart) && !day.isAfter(rangeEnd);
+            final bool inVisibleRange =
+                !day.isBefore(rangeStart) && !day.isAfter(rangeEnd);
             final bool isToday = _sameDay(day, currentDay);
-            final List<JobProfileCalendarSlice> slices = slicesByDay[dateKey(day)] ?? <JobProfileCalendarSlice>[];
+            final List<JobProfileCalendarSlice> slices =
+                slicesByDay[dateKey(day)] ?? <JobProfileCalendarSlice>[];
             final bool hasSession = slices.isNotEmpty;
 
             return GestureDetector(
@@ -447,25 +504,31 @@ class _DayRangeCalendar extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isToday ? colorScheme.primary : colorScheme.outlineVariant,
+                    color: isToday
+                        ? colorScheme.primary
+                        : colorScheme.outlineVariant,
                     width: isToday ? 2 : 1,
                   ),
                   color: isToday
                       ? colorScheme.primaryContainer.withValues(alpha: 0.45)
                       : inVisibleRange
-                          ? (hasSession
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.50)
-                              : colorScheme.surface)
-                          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                      ? (hasSession
+                            ? colorScheme.primaryContainer.withValues(
+                                alpha: 0.50,
+                              )
+                            : colorScheme.surface)
+                      : colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.45,
+                        ),
                 ),
                 padding: EdgeInsets.all(dense ? 6 : 8),
                 child: Center(
                   child: Text(
                     '${day.day}',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: inVisibleRange ? null : colorScheme.outline,
-                        ),
+                      fontWeight: FontWeight.w700,
+                      color: inVisibleRange ? null : colorScheme.outline,
+                    ),
                   ),
                 ),
               ),
@@ -552,10 +615,7 @@ class _MonthCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              monthLabel,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text(monthLabel, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 12),
             _DayRangeCalendar(
               profile: profile,
@@ -578,9 +638,9 @@ void _showDayDetail(
   BuildContext context,
   DateTime day,
   List<JobProfileCalendarSlice> slices,
-  String timeFormat,
-  {String? statusMessage}
-) {
+  String timeFormat, {
+  String? statusMessage,
+}) {
   final BuildContext parentContext = context;
   final ColorScheme colorScheme = Theme.of(context).colorScheme;
   final String dayLabel = DateFormat('EEEE, MMM d, yyyy').format(day);
@@ -616,13 +676,18 @@ void _showDayDetail(
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.secondaryContainer,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.secondaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           statusMessage,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context).colorScheme.onSecondaryContainer,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSecondaryContainer,
                               ),
                         ),
                       ),
@@ -638,11 +703,17 @@ void _showDayDetail(
                     itemBuilder: (BuildContext context, int index) {
                       if (index == slices.length) {
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           child: OutlinedButton.icon(
                             onPressed: () async {
                               Navigator.of(context).pop();
-                              await _createSessionFromCalendar(parentContext, day);
+                              await _createSessionFromCalendar(
+                                parentContext,
+                                day,
+                              );
                             },
                             icon: const Icon(Icons.add),
                             label: const Text('Create work session'),
@@ -652,15 +723,28 @@ void _showDayDetail(
 
                       final JobProfileCalendarSlice slice = slices[index];
                       final WorkSession session = slice.session;
-                      final Color background = slice.isOvertime ? colorScheme.errorContainer : colorScheme.primaryContainer;
-                      final Color foreground = slice.isOvertime ? colorScheme.onErrorContainer : colorScheme.onPrimaryContainer;
+                      final Color background = slice.isOvertime
+                          ? colorScheme.errorContainer
+                          : colorScheme.primaryContainer;
+                      final Color foreground = slice.isOvertime
+                          ? colorScheme.onErrorContainer
+                          : colorScheme.onPrimaryContainer;
 
                       final sessionTile = Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: GestureDetector(
                           onTap: () async {
                             Navigator.of(context).pop();
-                            await _viewSessionFromCalendar(parentContext, session, day, slices, timeFormat);
+                            await _viewSessionFromCalendar(
+                              parentContext,
+                              session,
+                              day,
+                              slices,
+                              timeFormat,
+                            );
                           },
                           child: Container(
                             decoration: BoxDecoration(
@@ -672,18 +756,25 @@ void _showDayDetail(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: <Widget>[
                                     Text(
                                       '${displayTimeWithSetting(session.clockInTime, timeFormat)} - ${displayTimeWithSetting(session.clockOutTime, timeFormat)}',
-                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
                                             color: foreground,
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
                                     Text(
                                       '${slice.totalHours.toStringAsFixed(2)}h',
-                                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineSmall
+                                          ?.copyWith(
                                             color: foreground,
                                             fontWeight: FontWeight.w800,
                                           ),
@@ -695,9 +786,10 @@ void _showDayDetail(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: Text(
                                       'Overtime',
-                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                            color: foreground,
-                                          ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(color: foreground),
                                     ),
                                   ),
                                 if (session.note.isNotEmpty)
@@ -705,9 +797,10 @@ void _showDayDetail(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: Text(
                                       'Note: ${session.note}',
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                            color: foreground,
-                                          ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: foreground),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -728,10 +821,20 @@ void _showDayDetail(
                               onPressed: (_) async {
                                 // Edit button
                                 Navigator.of(context).pop();
-                                await _editSessionFromCalendar(parentContext, session, day, slices, timeFormat);
+                                await _editSessionFromCalendar(
+                                  parentContext,
+                                  session,
+                                  day,
+                                  slices,
+                                  timeFormat,
+                                );
                               },
-                              backgroundColor: Theme.of(context).colorScheme.primary,
-                              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onPrimary,
                               padding: const EdgeInsets.all(10),
                               borderRadius: BorderRadius.circular(8),
                               child: const Center(
@@ -757,8 +860,12 @@ void _showDayDetail(
                                   timeFormat,
                                 );
                               },
-                              backgroundColor: Theme.of(context).colorScheme.error,
-                              foregroundColor: Theme.of(context).colorScheme.onError,
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onError,
                               padding: const EdgeInsets.all(10),
                               borderRadius: BorderRadius.circular(8),
                               child: const Center(
@@ -791,15 +898,18 @@ Future<void> _deleteSessionFromCalendar(
   DateTime day,
   String timeFormat,
 ) async {
-  final JobProfileCalendarSection? section =
-      parentContext.findAncestorWidgetOfExactType<JobProfileCalendarSection>();
+  final JobProfileCalendarSection? section = parentContext
+      .findAncestorWidgetOfExactType<JobProfileCalendarSection>();
   if (section == null || section.profile.id == null || session.id == null) {
     return;
   }
 
   final NavigatorState nav = Navigator.of(parentContext);
-  final ScaffoldMessengerState scaffoldMessenger = ScaffoldMessenger.of(parentContext);
-  final _JobProfileCalendarSectionState? ancestorState = parentContext.findAncestorStateOfType<_JobProfileCalendarSectionState>();
+  final ScaffoldMessengerState scaffoldMessenger = ScaffoldMessenger.of(
+    parentContext,
+  );
+  final _JobProfileCalendarSectionState? ancestorState = parentContext
+      .findAncestorStateOfType<_JobProfileCalendarSectionState>();
 
   final bool? confirmed = await showDialog<bool>(
     context: parentContext,
@@ -827,7 +937,7 @@ Future<void> _deleteSessionFromCalendar(
     return;
   }
 
-    try {
+  try {
     final _JobProfileCalendarSectionState? state = ancestorState;
     if (state == null) {
       return;
@@ -837,12 +947,13 @@ Future<void> _deleteSessionFromCalendar(
       return;
     }
 
-    final List<JobProfileCalendarSlice> updatedSlices = await performDeleteFinalizedWorkSession(
-      session.id!,
-      section,
-      viewModel,
-      day,
-    );
+    final List<JobProfileCalendarSlice> updatedSlices =
+        await performDeleteFinalizedWorkSession(
+          session.id!,
+          section,
+          viewModel,
+          day,
+        );
 
     if (!state.mounted) {
       return;
@@ -863,9 +974,12 @@ Future<void> _deleteSessionFromCalendar(
   }
 }
 
-Future<void> _createSessionFromCalendar(BuildContext context, DateTime day) async {
-  final JobProfileCalendarSection? section =
-      context.findAncestorWidgetOfExactType<JobProfileCalendarSection>();
+Future<void> _createSessionFromCalendar(
+  BuildContext context,
+  DateTime day,
+) async {
+  final JobProfileCalendarSection? section = context
+      .findAncestorWidgetOfExactType<JobProfileCalendarSection>();
   if (section == null || section.profile.id == null) {
     return;
   }
@@ -895,8 +1009,8 @@ Future<void> _createSessionFromCalendar(BuildContext context, DateTime day) asyn
       return;
     }
 
-    final _JobProfileCalendarSectionState? state =
-        context.findAncestorStateOfType<_JobProfileCalendarSectionState>();
+    final _JobProfileCalendarSectionState? state = context
+        .findAncestorStateOfType<_JobProfileCalendarSectionState>();
     final JobProfileCalendarViewModel? viewModel = state?._viewModel;
     if (viewModel != null) {
       await viewModel.refreshCalendar();
@@ -909,25 +1023,25 @@ Future<void> _createSessionFromCalendar(BuildContext context, DateTime day) asyn
         final List<JobProfileCalendarSlice> newSlices =
             slicesByDay[dateKey(resultDate)] ?? <JobProfileCalendarSlice>[];
         if (newSlices.isNotEmpty && context.mounted) {
-            _showDayDetail(
-              context,
-              resultDate,
-              newSlices,
-              section.appSettings.timeFormat,
-              statusMessage: 'Work session updated.',
-            );
+          _showDayDetail(
+            context,
+            resultDate,
+            newSlices,
+            section.appSettings.timeFormat,
+            statusMessage: 'Work session updated.',
+          );
         }
       } else {
         final List<JobProfileCalendarSlice> updatedSlices =
             slicesByDay[dateKey(day)] ?? <JobProfileCalendarSlice>[];
         if (updatedSlices.isNotEmpty && context.mounted) {
-            _showDayDetail(
-              context,
-              day,
-              updatedSlices,
-              section.appSettings.timeFormat,
-              statusMessage: 'Work session updated.',
-            );
+          _showDayDetail(
+            context,
+            day,
+            updatedSlices,
+            section.appSettings.timeFormat,
+            statusMessage: 'Work session updated.',
+          );
         }
       }
     }
@@ -941,8 +1055,8 @@ Future<void> _editSessionFromCalendar(
   List<JobProfileCalendarSlice> originalSlices,
   String timeFormat,
 ) async {
-  final JobProfileCalendarSection? section =
-      context.findAncestorWidgetOfExactType<JobProfileCalendarSection>();
+  final JobProfileCalendarSection? section = context
+      .findAncestorWidgetOfExactType<JobProfileCalendarSection>();
   if (section == null || section.profile.id == null) {
     return;
   }
@@ -972,8 +1086,8 @@ Future<void> _editSessionFromCalendar(
       return;
     }
 
-    final _JobProfileCalendarSectionState? state =
-        context.findAncestorStateOfType<_JobProfileCalendarSectionState>();
+    final _JobProfileCalendarSectionState? state = context
+        .findAncestorStateOfType<_JobProfileCalendarSectionState>();
     final JobProfileCalendarViewModel? viewModel = state?._viewModel;
     if (viewModel != null) {
       await viewModel.refreshCalendar();
@@ -997,12 +1111,7 @@ Future<void> _editSessionFromCalendar(
   } else {
     // User canceled without saving - reopen the detail sheet
     if (context.mounted) {
-      _showDayDetail(
-        context,
-        day,
-        originalSlices,
-        timeFormat,
-      );
+      _showDayDetail(context, day, originalSlices, timeFormat);
     }
   }
 }
@@ -1014,8 +1123,8 @@ Future<void> _viewSessionFromCalendar(
   List<JobProfileCalendarSlice> originalSlices,
   String timeFormat,
 ) async {
-  final JobProfileCalendarSection? section =
-      context.findAncestorWidgetOfExactType<JobProfileCalendarSection>();
+  final JobProfileCalendarSection? section = context
+      .findAncestorWidgetOfExactType<JobProfileCalendarSection>();
   if (section == null || section.profile.id == null) {
     return;
   }
@@ -1041,11 +1150,5 @@ Future<void> _viewSessionFromCalendar(
   }
 
   // User exited read-only view - reopen the detail sheet
-  _showDayDetail(
-    context,
-    day,
-    originalSlices,
-    timeFormat,
-  );
+  _showDayDetail(context, day, originalSlices, timeFormat);
 }
-

@@ -25,10 +25,7 @@ class JobProfileDetailsPage extends StatelessWidget {
       appBar: AppBar(title: Text(profile.name)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: JobProfileLongForm(
-          profile: profile,
-          appSettings: appSettings,
-        ),
+        child: JobProfileLongForm(profile: profile, appSettings: appSettings),
       ),
     );
   }
@@ -136,7 +133,9 @@ class _JobProfileLongFormState extends State<JobProfileLongForm> {
         if (profileId != null) const SizedBox(height: 16),
         if (profileId != null)
           KeyedSubtree(
-            key: ValueKey<String>('graph|${_profileSettingsSignature(widget.profile)}'),
+            key: ValueKey<String>(
+              'graph|${_profileSettingsSignature(widget.profile)}',
+            ),
             child: JobProfileGraphSection(
               key: _graphSectionKey,
               profile: widget.profile,
@@ -165,12 +164,14 @@ class _JobProfileTotalsSection extends StatefulWidget {
   final DateTime? now;
 
   @override
-  State<_JobProfileTotalsSection> createState() => _JobProfileTotalsSectionState();
+  State<_JobProfileTotalsSection> createState() =>
+      _JobProfileTotalsSectionState();
 }
 
 class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
   JobProfileTotalsViewModel? _viewModel;
   bool _isLoading = true;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -179,22 +180,33 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
   }
 
   Future<void> _loadViewModel() async {
-    final JobProfileTotalsViewModel vm = await JobProfileTotalsViewModel.create(
-      profile: widget.profile,
-      now: widget.now,
-      sessionsLoader: widget.totalsSessionsLoader,
-    );
+    try {
+      final JobProfileTotalsViewModel vm =
+          await JobProfileTotalsViewModel.create(
+            profile: widget.profile,
+            now: widget.now,
+            sessionsLoader: widget.totalsSessionsLoader,
+          );
 
-    if (!mounted) {
-      return;
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _viewModel = vm;
+        _isLoading = false;
+        _loadFailed = false;
+      });
+
+      vm.addListener(_onVmChanged);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
-
-    setState(() {
-      _viewModel = vm;
-      _isLoading = false;
-    });
-
-    vm.addListener(_onVmChanged);
   }
 
   void _onVmChanged() {
@@ -205,11 +217,12 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
 
   Future<void> _selectPayPeriod() async {
     final JobProfileTotalsViewModel vm = _viewModel!;
-    final List<PeriodWindow> availablePeriods = JobProfileTotalsCalculator.buildSelectablePayPeriods(
-      vm.profile,
-      vm.sessions,
-      now: widget.now,
-    );
+    final List<PeriodWindow> availablePeriods =
+        JobProfileTotalsCalculator.buildSelectablePayPeriods(
+          vm.profile,
+          vm.sessions,
+          now: widget.now,
+        );
 
     if (availablePeriods.isEmpty) {
       if (mounted) {
@@ -235,8 +248,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
                   children: <Widget>[
                     for (final PeriodWindow period in availablePeriods)
                       SimpleDialogOption(
-                        onPressed: () =>
-                            Navigator.of(context).pop(period),
+                        onPressed: () => Navigator.of(context).pop(period),
                         child: Text(
                           JobProfileTotalsCalculator.formatSelectablePayPeriodLabel(
                             vm.profile,
@@ -262,10 +274,11 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
 
   Future<void> _selectYear() async {
     final JobProfileTotalsViewModel vm = _viewModel!;
-    final List<int> availableYears = JobProfileTotalsCalculator.buildSelectableYears(
-      vm.sessions,
-      now: widget.now,
-    );
+    final List<int> availableYears =
+        JobProfileTotalsCalculator.buildSelectableYears(
+          vm.sessions,
+          now: widget.now,
+        );
 
     if (availableYears.isEmpty) {
       if (mounted) {
@@ -291,8 +304,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
                   children: <Widget>[
                     for (final int year in availableYears)
                       SimpleDialogOption(
-                        onPressed: () =>
-                            Navigator.of(context).pop(year),
+                        onPressed: () => Navigator.of(context).pop(year),
                         child: Text(
                           JobProfileTotalsCalculator.formatSelectableYearLabel(
                             year,
@@ -323,6 +335,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
       _viewModel = null;
       setState(() {
         _isLoading = true;
+        _loadFailed = false;
       });
       _loadViewModel();
     }
@@ -341,6 +354,10 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadFailed) {
+      return const _ProfileSectionLoadError(section: 'totals');
+    }
+
     if (_isLoading || _viewModel == null) {
       return const SizedBox(
         width: double.infinity,
@@ -352,7 +369,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
     final JobProfileTotalsSummary summary = vm.summary;
     final String currency = widget.appSettings.currencyDisplaySymbol;
     final bool showOvertimeBreakdown =
-      widget.profile.overtimePaid && widget.profile.overtimeMode != null;
+        widget.profile.overtimePaid && widget.profile.overtimeMode != null;
 
     return Card(
       elevation: 0,
@@ -362,10 +379,7 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              'Totals',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('Totals', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             ToggleButtons(
               isSelected: <bool>[
@@ -444,6 +458,25 @@ class _JobProfileTotalsSectionState extends State<_JobProfileTotalsSection> {
   }
 }
 
+class _ProfileSectionLoadError extends StatelessWidget {
+  const _ProfileSectionLoadError({required this.section});
+
+  final String section;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          'Could not load $section. Pull down to retry.',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
 class _DetailRow extends StatelessWidget {
   const _DetailRow({required this.label, required this.value});
 
@@ -509,24 +542,28 @@ class _CurrentWorkSessionButtonState extends State<_CurrentWorkSessionButton> {
   }
 
   Future<bool> _loadHasDraft() {
-    final Future<bool> Function(int profileId)? loader = widget.hasOpenDraftLoader;
+    final Future<bool> Function(int profileId)? loader =
+        widget.hasOpenDraftLoader;
     if (loader != null) {
       return loader(widget.profileId);
     }
-    return JobProfileDatabase.instance.hasOpenWorkSessionDraft(widget.profileId);
+    return JobProfileDatabase.instance.hasOpenWorkSessionDraft(
+      widget.profileId,
+    );
   }
 
   Future<void> _openCreateEditPage() async {
     final bool didFinalizeSession =
         await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) => CreateEditCurrentWorkSessionPage(
-          jobProfileId: widget.profileId,
-          jobProfileName: widget.profileName,
-          appSettings: widget.appSettings,
-        ),
-      ),
-    ) ?? false;
+          MaterialPageRoute<bool>(
+            builder: (BuildContext context) => CreateEditCurrentWorkSessionPage(
+              jobProfileId: widget.profileId,
+              jobProfileName: widget.profileName,
+              appSettings: widget.appSettings,
+            ),
+          ),
+        ) ??
+        false;
 
     if (!mounted) {
       return;

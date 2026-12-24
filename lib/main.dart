@@ -90,12 +90,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _isLoading = true;
   bool _isRetryingProfileLoad = false;
+  bool _isRefreshingProfilePage = false;
   bool _profileLoadFailed = false;
   bool _showSettingsAsHome = false;
   AppSettings _settings = AppSettings.fallback;
   List<JobProfile> _jobProfiles = <JobProfile>[];
   int? _selectedProfileId;
   int _databaseImportRevision = 0;
+  int _profilePageRefreshRevision = 0;
   @override
   void initState() {
     super.initState();
@@ -320,6 +322,30 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _isRetryingProfileLoad = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _refreshProfilePage() async {
+    if (_isRefreshingProfilePage) {
+      return;
+    }
+
+    setState(() {
+      _isRefreshingProfilePage = true;
+    });
+    try {
+      await _refreshProfilesFromDb();
+      if (mounted) {
+        setState(() {
+          _profilePageRefreshRevision++;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshingProfilePage = false;
         });
       }
     }
@@ -708,12 +734,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text('Select a job profile from the sidebar.'),
               ),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: JobProfileLongForm(
-                key: ValueKey<int>(_databaseImportRevision),
-                profile: selectedProfile,
-                appSettings: _settings,
+          : RefreshIndicator(
+              onRefresh: _refreshProfilePage,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                child: JobProfileLongForm(
+                  key: ValueKey<String>(
+                    '$_databaseImportRevision-$_profilePageRefreshRevision',
+                  ),
+                  profile: selectedProfile,
+                  appSettings: _settings,
+                ),
               ),
             ),
     );
