@@ -24,7 +24,7 @@ The App Settings screen includes:
 - Time format drop-down (12 hr or 24 hr)
 - Combined currency search-and-selection field
 - Typing filters currency symbols in the same control used to pick the final value
-- UI accent color selection and a highlighted Light Mode/Dark Mode selector
+- A compact HSV color picker for UI accent colors and a highlighted Light Mode/Dark Mode selector
 
 Validation behavior:
 - The worker must select every required input.

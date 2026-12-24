@@ -18,17 +18,29 @@ void main() {
       ),
     );
 
-    final ChoiceChip defaultAccent = tester.widget(
-      find.widgetWithText(ChoiceChip, 'Indigo'),
-    );
-    expect(defaultAccent.selected, isTrue);
+    expect(find.text('Choose accent color  #3F51B5'), findsOneWidget);
     final SegmentedButton<bool> defaultModeSelector = tester.widget(
       find.byType(SegmentedButton<bool>),
     );
     expect(defaultModeSelector.selected, <bool>{false});
 
-    await tester.ensureVisible(find.text('Teal'));
-    await tester.tap(find.text('Teal'));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('theme_color_button')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('theme_color_button')));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey<String>('theme_color_hue_slider')),
+      const Offset(-300, 0),
+    );
+    await tester.pumpAndSettle();
+    final Rect colorAreaRect = tester.getRect(
+      find.byKey(const ValueKey<String>('theme_color_sv_picker')),
+    );
+    await tester.tapAt(Offset(colorAreaRect.right - 1, colorAreaRect.top + 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use Color'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Dark Mode'));
@@ -46,7 +58,12 @@ void main() {
 
     expect(savedSettings, isNotNull);
     expect(savedSettings!.isDarkMode, isTrue);
-    expect(savedSettings!.themeSeedColor, 0xFF00796B);
+    final HSVColor chosenColor = HSVColor.fromColor(
+      Color(savedSettings!.themeSeedColor),
+    );
+    expect(chosenColor.hue, lessThan(5));
+    expect(chosenColor.saturation, greaterThan(0.9));
+    expect(chosenColor.value, greaterThan(0.9));
   });
 
   testWidgets('light mode preserves the selected accent color', (
@@ -60,7 +77,7 @@ void main() {
             dateFormat: 'MM/DD/YYYY',
             timeFormat: '12 hr',
             currencySymbol: r'$',
-            themeSeedColor: 0xFF00796B,
+            themeSeedColor: 0xFF30A0E0,
             isDarkMode: true,
           ),
           onSavedInline: (AppSettings settings) async {
@@ -85,6 +102,6 @@ void main() {
 
     expect(savedSettings, isNotNull);
     expect(savedSettings!.isDarkMode, isFalse);
-    expect(savedSettings!.themeSeedColor, 0xFF00796B);
+    expect(savedSettings!.themeSeedColor, 0xFF30A0E0);
   });
 }

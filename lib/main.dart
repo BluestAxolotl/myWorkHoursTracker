@@ -19,15 +19,6 @@ const List<String> _dateFormats = <String>[
 
 const List<String> _timeFormats = <String>['12 hr', '24 hr'];
 const int _defaultThemeSeedColor = 0xFF3F51B5;
-const Map<String, int> _themeColors = <String, int>{
-  'Blue': 0xFF1976D2,
-  'Indigo': _defaultThemeSeedColor,
-  'Purple': 0xFF7B1FA2,
-  'Teal': 0xFF00796B,
-  'Green': 0xFF388E3C,
-  'Orange': 0xFFEF6C00,
-  'Red': 0xFFD32F2F,
-};
 const String _creditsCurrency = 'credits';
 const List<String> _currencySymbols = <String>[
   r'$', // r (raw string) escapes the dollar sign
@@ -846,6 +837,21 @@ class _SettingsPageState extends State<SettingsPage> {
     _isDarkMode = widget.initialSettings.isDarkMode;
   }
 
+  Future<void> _chooseAccentColor() async {
+    final Color? selectedColor = await showDialog<Color>(
+      context: context,
+      builder: (BuildContext context) =>
+          _ThemeColorPickerDialog(initialColor: Color(_selectedThemeSeedColor)),
+    );
+    if (selectedColor == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _selectedThemeSeedColor = selectedColor.toARGB32();
+    });
+  }
+
   Future<void> _handleSave() async {
     final FormState? formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
@@ -1144,28 +1150,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: _themeColors.entries.map((
-                  MapEntry<String, int> entry,
-                ) {
-                  return ChoiceChip(
-                    avatar: CircleAvatar(
-                      backgroundColor: Color(entry.value),
-                      radius: 10,
-                    ),
-                    label: Text(entry.key),
-                    selected: _selectedThemeSeedColor == entry.value,
-                    onSelected: (bool selected) {
-                      if (selected) {
-                        setState(() {
-                          _selectedThemeSeedColor = entry.value;
-                        });
-                      }
-                    },
-                  );
-                }).toList(),
+              OutlinedButton.icon(
+                key: const ValueKey<String>('theme_color_button'),
+                onPressed: _chooseAccentColor,
+                icon: Icon(
+                  Icons.palette_outlined,
+                  color: Color(_selectedThemeSeedColor),
+                ),
+                label: Text(
+                  'Choose accent color  #${_selectedThemeSeedColor.toRadixString(16).substring(2).toUpperCase()}',
+                ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<bool>(
@@ -1228,5 +1222,238 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+}
+
+class _ThemeColorPickerDialog extends StatefulWidget {
+  const _ThemeColorPickerDialog({required this.initialColor});
+
+  final Color initialColor;
+
+  @override
+  State<_ThemeColorPickerDialog> createState() =>
+      _ThemeColorPickerDialogState();
+}
+
+class _ThemeColorPickerDialogState extends State<_ThemeColorPickerDialog> {
+  late HSVColor _selectedColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedColor = HSVColor.fromColor(widget.initialColor);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = _selectedColor.toColor();
+    final String hexColor = color
+        .toARGB32()
+        .toRadixString(16)
+        .substring(2)
+        .toUpperCase();
+
+    return AlertDialog(
+      title: const Text('Choose accent color'),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                CircleAvatar(backgroundColor: color, radius: 20),
+                const SizedBox(width: 12),
+                Text('#$hexColor'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _SaturationValuePicker(
+              key: const ValueKey<String>('theme_color_sv_picker'),
+              color: _selectedColor,
+              onChanged: (HSVColor color) {
+                setState(() {
+                  _selectedColor = color;
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                const Text('Hue'),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        child: Container(
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(3),
+                            gradient: const LinearGradient(
+                              colors: <Color>[
+                                Colors.red,
+                                Colors.yellow,
+                                Colors.green,
+                                Colors.cyan,
+                                Colors.blue,
+                                Color(0xFFFF00FF),
+                                Colors.red,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: Colors.transparent,
+                          inactiveTrackColor: Colors.transparent,
+                          thumbColor: color,
+                        ),
+                        child: Slider(
+                          key: const ValueKey<String>('theme_color_hue_slider'),
+                          value: _selectedColor.hue
+                              .clamp(0.0, 360.0)
+                              .toDouble(),
+                          min: 0,
+                          max: 360,
+                          divisions: 360,
+                          onChanged: (double hue) {
+                            setState(() {
+                              _selectedColor = _selectedColor.withHue(hue);
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop<Color>(color),
+          child: const Text('Use Color'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaturationValuePicker extends StatelessWidget {
+  const _SaturationValuePicker({
+    super.key,
+    required this.color,
+    required this.onChanged,
+  });
+
+  final HSVColor color;
+  final ValueChanged<HSVColor> onChanged;
+
+  HSVColor _colorAt(Offset position, Size size) {
+    final double saturation = (position.dx / size.width)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final double value = (1 - position.dy / size.height)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    return color.withSaturation(saturation).withValue(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 2,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final Size size = constraints.biggest;
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (TapDownDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              onPanDown: (DragDownDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              onPanUpdate: (DragUpdateDetails details) {
+                onChanged(_colorAt(details.localPosition, size));
+              },
+              child: CustomPaint(
+                painter: _SaturationValuePickerPainter(color),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SaturationValuePickerPainter extends CustomPainter {
+  const _SaturationValuePickerPainter(this.color);
+
+  final HSVColor color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()..color = HSVColor.fromAHSV(1, color.hue, 1, 1).toColor(),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: <Color>[Colors.white, Colors.transparent],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Colors.transparent, Colors.black],
+        ).createShader(rect),
+    );
+
+    final Offset selector = Offset(
+      color.saturation * size.width,
+      (1 - color.value) * size.height,
+    );
+    canvas.drawCircle(
+      selector,
+      8,
+      Paint()
+        ..color = Colors.black
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    canvas.drawCircle(
+      selector,
+      6,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SaturationValuePickerPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
