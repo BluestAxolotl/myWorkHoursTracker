@@ -89,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
   static const String _jobProfileOrderKey = 'job_profile_order_v1';
 
   bool _isLoading = true;
+  bool _isRetryingProfileLoad = false;
+  bool _profileLoadFailed = false;
   bool _showSettingsAsHome = false;
   AppSettings _settings = AppSettings.fallback;
   List<JobProfile> _jobProfiles = <JobProfile>[];
@@ -131,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     List<JobProfile> loadedProfiles = <JobProfile>[];
-    // Fetch job profiles from local database, if this fails show empty list of profiles
+    bool profileLoadFailed = false;
     try {
       loadedProfiles = await JobProfileDatabase.instance.getAllJobProfiles();
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -143,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
           .toList();
       loadedProfiles = _applySavedProfileOrder(loadedProfiles, savedOrder);
     } catch (_) {
-      // TODO: Surface error to user with option to retry loading profiles
+      profileLoadFailed = true;
       loadedProfiles = <JobProfile>[];
     }
 
@@ -154,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _settings = loadedSettings;
       _jobProfiles = loadedProfiles;
+      _profileLoadFailed = profileLoadFailed;
       _selectedProfileId = loadedProfiles.isEmpty
           ? null
           : loadedProfiles.first.id;
@@ -275,6 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       setState(() {
         _jobProfiles = profiles;
+        _profileLoadFailed = false;
         if (_jobProfiles.isEmpty) {
           _selectedProfileId = null;
           return;
@@ -291,11 +295,33 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) {
         return;
       }
+      setState(() {
+        _profileLoadFailed = true;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not load job profiles from local database.'),
         ),
       );
+    }
+  }
+
+  Future<void> _retryLoadingProfiles() async {
+    if (_isRetryingProfileLoad) {
+      return;
+    }
+
+    setState(() {
+      _isRetryingProfileLoad = true;
+    });
+    try {
+      await _refreshProfilesFromDb();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRetryingProfileLoad = false;
+        });
+      }
     }
   }
 
@@ -634,15 +660,47 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       body: _jobProfiles.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(
-                child: Text(
-                  'No job profiles yet. Open the sidebar to add one.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
+          ? _profileLoadFailed
+                ? Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Text(
+                            'Could not load job profiles. Please try again.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: _isRetryingProfileLoad
+                                ? null
+                                : _retryLoadingProfiles,
+                            icon: _isRetryingProfileLoad
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh),
+                            label: Text(
+                              _isRetryingProfileLoad ? 'Retrying...' : 'Retry',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(
+                      child: Text(
+                        'No job profiles yet. Open the sidebar to add one.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
           : selectedProfile == null
           ? const Padding(
               padding: EdgeInsets.all(20),
