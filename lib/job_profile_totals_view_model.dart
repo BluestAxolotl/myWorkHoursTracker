@@ -433,8 +433,7 @@ class JobProfileTotalsCalculator {
       final double periodHours = aggregate.totalHours;
       final _PayBreakdown breakdown = _breakdownForPeriod(
         profile: profile,
-        periodHours: periodHours,
-        sessionCount: aggregate.sessionCount,
+        sessions: aggregate.sessions,
       );
 
       totalHours += periodHours;
@@ -487,8 +486,7 @@ class JobProfileTotalsCalculator {
 
     final _PayBreakdown breakdown = _breakdownForPeriod(
       profile: profile,
-      periodHours: aggregate.totalHours,
-      sessionCount: aggregate.sessionCount,
+      sessions: aggregate.sessions,
     );
 
     return JobProfileTotalsSummary(
@@ -505,9 +503,16 @@ class JobProfileTotalsCalculator {
 
   static _PayBreakdown _breakdownForPeriod({
     required JobProfile profile,
-    required double periodHours,
-    required int sessionCount,
+    required Iterable<WorkSession> sessions,
   }) {
+    final List<WorkSession> orderedSessions = sessions.toList()
+      ..sort(_compareSessionStart);
+    final double periodHours = orderedSessions.fold<double>(
+      0,
+      (double total, WorkSession session) =>
+          total + (session.totalWorkHours ?? 0),
+    );
+
     final double overtimeMultiplier = profile.overtimeMultiplier ?? 1;
     final bool hasCompleteOvertimeConfig =
         profile.overtimePaid &&
@@ -516,26 +521,67 @@ class JobProfileTotalsCalculator {
         profile.overtimeMultiplier != null;
 
     if (!hasCompleteOvertimeConfig) {
+      double regularPay = 0;
+      for (final WorkSession session in orderedSessions) {
+        regularPay += (session.totalWorkHours ?? 0) * session.payRate;
+      }
       return _PayBreakdown(
         regularHours: periodHours,
         overtimeHours: 0,
-        regularPay: periodHours * profile.payRate,
+        regularPay: regularPay,
         overtimePay: 0,
       );
     }
 
     final double thresholdHours = profile.overtimeMode == OvertimeMode.daily
-        ? (profile.overtimeThresholdHours!.toDouble() * sessionCount)
+        ? (profile.overtimeThresholdHours!.toDouble() *
+              orderedSessions.length)
         : profile.overtimeThresholdHours!.toDouble();
-    final double regularHours = min(periodHours, thresholdHours);
-    final double overtimeHours = max(0, periodHours - thresholdHours);
+    double remainingRegularHours = thresholdHours;
+    double regularHours = 0;
+    double overtimeHours = 0;
+    double regularPay = 0;
+    double overtimePay = 0;
+
+    for (final WorkSession session in orderedSessions) {
+      final double sessionHours = session.totalWorkHours ?? 0;
+      final double sessionRegularHours = min(
+        sessionHours,
+        remainingRegularHours,
+      );
+      final double sessionOvertimeHours = sessionHours - sessionRegularHours;
+
+      remainingRegularHours -= sessionRegularHours;
+      regularHours += sessionRegularHours;
+      overtimeHours += sessionOvertimeHours;
+      regularPay += sessionRegularHours * session.payRate;
+      overtimePay +=
+          sessionOvertimeHours * session.payRate * overtimeMultiplier;
+    }
 
     return _PayBreakdown(
       regularHours: regularHours,
       overtimeHours: overtimeHours,
-      regularPay: regularHours * profile.payRate,
-      overtimePay: overtimeHours * profile.payRate * overtimeMultiplier,
+      regularPay: regularPay,
+      overtimePay: overtimePay,
     );
+  }
+
+  static int _compareSessionStart(WorkSession a, WorkSession b) {
+    final int dateComparison = a.sessionDate.compareTo(b.sessionDate);
+    if (dateComparison != 0) {
+      return dateComparison;
+    }
+
+    final int timeComparison =
+        (parseMinutes(a.clockInTime) ?? 0).compareTo(
+          parseMinutes(b.clockInTime) ?? 0,
+        );
+    if (timeComparison != 0) {
+      return timeComparison;
+    }
+
+    return (a.id ?? 0).compareTo(b.id ?? 0);
   }
 
   static JobProfileTotalsSummary _calculateDailyOvertimeSummary({
@@ -559,8 +605,9 @@ class JobProfileTotalsCalculator {
       totalHours += sessionHours;
       regularHours += sessionRegularHours;
       overtimeHours += sessionOvertimeHours;
-      regularPay += sessionRegularHours * profile.payRate;
-      overtimePay += sessionOvertimeHours * profile.payRate * overtimeMultiplier;
+      regularPay += sessionRegularHours * session.payRate;
+      overtimePay +=
+          sessionOvertimeHours * session.payRate * overtimeMultiplier;
     }
 
     return JobProfileTotalsSummary(
@@ -814,6 +861,8 @@ class _PeriodAggregate {
   }
 
   int get sessionCount => _sessions.length;
+
+  List<WorkSession> get sessions => _sessions;
 }
 
 class _PayBreakdown {

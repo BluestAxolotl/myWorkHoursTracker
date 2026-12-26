@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart';
+import 'pay_rate_validation.dart';
 import 'work_session.dart';
+import 'work_session_pay_rate_field.dart';
 import 'work_session_view_model.dart';
 
 class CreateWorkSessionFromCalendarPage extends StatefulWidget {
@@ -28,6 +30,8 @@ class _CreateWorkSessionFromCalendarPageState
   WorkSessionViewModel? _viewModel;
   bool _isLoading = true;
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _payRateController = TextEditingController();
+  bool _payRateSubmitAttempted = false;
 
   @override
   void initState() {
@@ -36,10 +40,11 @@ class _CreateWorkSessionFromCalendarPageState
   }
 
   Future<void> _loadViewModel() async {
-    final WorkSessionViewModel vm = await WorkSessionViewModel.createForCalendar(
-      jobProfileId: widget.jobProfileId,
-      initialDate: widget.initialDate,
-    );
+    final WorkSessionViewModel vm =
+        await WorkSessionViewModel.createForCalendar(
+          jobProfileId: widget.jobProfileId,
+          initialDate: widget.initialDate,
+        );
 
     if (!mounted) {
       return;
@@ -48,6 +53,7 @@ class _CreateWorkSessionFromCalendarPageState
     setState(() {
       _viewModel = vm;
       _noteController.text = vm.session.note;
+      _payRateController.text = vm.session.payRate.toStringAsFixed(2);
       _isLoading = false;
     });
 
@@ -73,6 +79,7 @@ class _CreateWorkSessionFromCalendarPageState
     _viewModel?.removeListener(_syncNoteIfNeeded);
     _viewModel?.dispose();
     _noteController.dispose();
+    _payRateController.dispose();
     super.dispose();
   }
 
@@ -149,6 +156,9 @@ class _CreateWorkSessionFromCalendarPageState
   }
 
   Future<void> _saveSession(WorkSessionViewModel vm) async {
+    if (!_validateAndSetPayRate(vm)) {
+      return;
+    }
     if (!await vm.finishSession()) {
       return;
     }
@@ -158,6 +168,41 @@ class _CreateWorkSessionFromCalendarPageState
     }
 
     Navigator.of(context).pop(vm.session.sessionDate);
+  }
+
+  bool _validateAndSetPayRate(WorkSessionViewModel vm) {
+    final List<String> errors = payRateValidationErrors(
+      _payRateController.text,
+    );
+    if (errors.isNotEmpty) {
+      setState(() {
+        _payRateSubmitAttempted = true;
+      });
+      return false;
+    }
+    vm.setPayRate(double.parse(_payRateController.text.trim()));
+    return true;
+  }
+
+  void _onPayRateChanged(WorkSessionViewModel vm, String value) {
+    setState(() {
+      _payRateSubmitAttempted = false;
+    });
+    if (payRateValidationErrors(value).isEmpty) {
+      vm.setPayRate(double.parse(value.trim()));
+    }
+  }
+
+  String? _payRateError(WorkSessionViewModel vm) {
+    if (_payRateSubmitAttempted) {
+      final List<String> errors = payRateValidationErrors(
+        _payRateController.text,
+      );
+      if (errors.isNotEmpty) {
+        return errors.first;
+      }
+    }
+    return vm.errorFor('payRate');
   }
 
   List<Widget> _buildBreakFields(WorkSessionViewModel vm) {
@@ -202,9 +247,7 @@ class _CreateWorkSessionFromCalendarPageState
   @override
   Widget build(BuildContext context) {
     if (_isLoading || _viewModel == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final WorkSessionViewModel vm = _viewModel!;
@@ -247,6 +290,13 @@ class _CreateWorkSessionFromCalendarPageState
                       errorText: vm.errorFor('sessionDate'),
                       onTap: () => _pickDate(vm),
                       onUndo: vm.dateChanged() ? vm.undoDate : null,
+                    ),
+                    const SizedBox(height: 12),
+                    WorkSessionPayRateField(
+                      controller: _payRateController,
+                      isEditable: true,
+                      errorText: _payRateError(vm),
+                      onChanged: (String value) => _onPayRateChanged(vm, value),
                     ),
                     const SizedBox(height: 12),
                     _TimeFieldCard(
@@ -327,10 +377,14 @@ class _CreateWorkSessionFromCalendarPageState
                           onPressed: vm.session.hasLunch
                               ? () => vm.setLunchEnabled(false)
                               : () => vm.setLunchEnabled(true),
-                          icon: Icon(vm.session.hasLunch
-                              ? Icons.remove_circle_outline
-                              : Icons.add_circle_outline),
-                          label: Text(vm.session.hasLunch ? 'Remove lunch' : 'Add lunch'),
+                          icon: Icon(
+                            vm.session.hasLunch
+                                ? Icons.remove_circle_outline
+                                : Icons.add_circle_outline,
+                          ),
+                          label: Text(
+                            vm.session.hasLunch ? 'Remove lunch' : 'Add lunch',
+                          ),
                         ),
                       ],
                     ),

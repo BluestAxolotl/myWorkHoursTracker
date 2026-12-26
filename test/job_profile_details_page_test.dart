@@ -147,6 +147,7 @@ void main() {
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 9),
+          payRate: 18.00,
           clockInTime: '08:00',
           clockOutTime: '10:00',
         ),
@@ -248,6 +249,7 @@ void main() {
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 15),
+          payRate: 18.00,
           clockInTime: '08:00',
           clockOutTime: '09:00',
         ),
@@ -316,12 +318,14 @@ void main() {
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 2),
+          payRate: 10.00,
           clockInTime: '09:00',
           clockOutTime: '19:00',
         ),
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 9),
+          payRate: 10.00,
           clockInTime: '08:00',
           clockOutTime: '20:00',
         ),
@@ -406,12 +410,14 @@ void main() {
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 2),
+          payRate: 10.00,
           clockInTime: '09:00',
           clockOutTime: '19:00',
         ),
         WorkSession(
           jobProfileId: profileId,
           sessionDate: DateTime(2026, 5, 9),
+          payRate: 10.00,
           clockInTime: '08:00',
           clockOutTime: '20:00',
         ),

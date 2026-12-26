@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart';
+import 'pay_rate_validation.dart';
 import 'work_session.dart';
+import 'work_session_pay_rate_field.dart';
 import 'work_session_view_model.dart';
 
 class CreateEditWorkSessionFromCalendarPage extends StatefulWidget {
@@ -34,6 +36,8 @@ class _CreateEditWorkSessionFromCalendarPageState
   WorkSessionViewModel? _viewModel;
   bool _isLoading = true;
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _payRateController = TextEditingController();
+  bool _payRateSubmitAttempted = false;
 
   @override
   void initState() {
@@ -68,6 +72,7 @@ class _CreateEditWorkSessionFromCalendarPageState
     setState(() {
       _viewModel = vm;
       _noteController.text = vm.session.note;
+      _payRateController.text = vm.session.payRate.toStringAsFixed(2);
       _isLoading = false;
     });
 
@@ -93,6 +98,7 @@ class _CreateEditWorkSessionFromCalendarPageState
     _viewModel?.removeListener(_syncNoteIfNeeded);
     _viewModel?.dispose();
     _noteController.dispose();
+    _payRateController.dispose();
     super.dispose();
   }
 
@@ -169,6 +175,9 @@ class _CreateEditWorkSessionFromCalendarPageState
   }
 
   Future<void> _saveSession(WorkSessionViewModel vm) async {
+    if (!_validateAndSetPayRate(vm)) {
+      return;
+    }
     bool success = false;
 
     if (vm.isEditMode) {
@@ -212,6 +221,41 @@ class _CreateEditWorkSessionFromCalendarPageState
     }
 
     Navigator.of(context).pop(vm.session.sessionDate);
+  }
+
+  bool _validateAndSetPayRate(WorkSessionViewModel vm) {
+    final List<String> errors = payRateValidationErrors(
+      _payRateController.text,
+    );
+    if (errors.isNotEmpty) {
+      setState(() {
+        _payRateSubmitAttempted = true;
+      });
+      return false;
+    }
+    vm.setPayRate(double.parse(_payRateController.text.trim()));
+    return true;
+  }
+
+  void _onPayRateChanged(WorkSessionViewModel vm, String value) {
+    setState(() {
+      _payRateSubmitAttempted = false;
+    });
+    if (payRateValidationErrors(value).isEmpty) {
+      vm.setPayRate(double.parse(value.trim()));
+    }
+  }
+
+  String? _payRateError(WorkSessionViewModel vm) {
+    if (_payRateSubmitAttempted) {
+      final List<String> errors = payRateValidationErrors(
+        _payRateController.text,
+      );
+      if (errors.isNotEmpty) {
+        return errors.first;
+      }
+    }
+    return vm.errorFor('payRate');
   }
 
   List<Widget> _buildBreakFields(WorkSessionViewModel vm) {
@@ -323,6 +367,14 @@ class _CreateEditWorkSessionFromCalendarPageState
                           ),
                         ),
                       ),
+                    const SizedBox(height: 12),
+                    WorkSessionPayRateField(
+                      controller: _payRateController,
+                      isEditable: isFormEditable,
+                      errorText: isFormEditable ? _payRateError(vm) : null,
+                      onChanged: (String value) =>
+                          _onPayRateChanged(vm, value),
+                    ),
                     const SizedBox(height: 12),
                     _TimeFieldCard(
                       label: 'Clock-in',

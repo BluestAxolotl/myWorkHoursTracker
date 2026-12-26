@@ -12,6 +12,7 @@ WorkSession _session({
   return WorkSession(
     jobProfileId: 1,
     sessionDate: date,
+    payRate: 10.0,
     clockInTime: clockIn,
     clockOutTime: clockOut,
   );

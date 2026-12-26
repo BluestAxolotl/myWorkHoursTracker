@@ -20,6 +20,7 @@ This feature allows workers to create new work sessions directly from the calend
 ### 3) Form fields and validation
 The form mirrors the `CreateEditCurrentWorkSessionPage` experience and uses the same validation rules:
 - Date (editable, but pre-filled to the tapped day)
+- Pay rate (defaults to the job profile's current rate and is editable)
 - Clock-in time (required)
 - Clock-out time (required)
 - Break periods (add/remove up to 5)
@@ -28,6 +29,7 @@ The form mirrors the `CreateEditCurrentWorkSessionPage` experience and uses the 
 
 Validation:
 - All required time fields must be filled before saving.
+- Pay rate must be positive and have two decimal places.
 - Times are validated for internal overlaps (breaks/lunch within clock-in/clock-out).
 - Times are validated against existing sessions on the same day.
 - The action button label is `Save work session` and only becomes enabled when all validations pass.

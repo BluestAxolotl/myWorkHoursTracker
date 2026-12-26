@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'job_profile.dart';
 import 'job_profile_database.dart';
+import 'pay_rate_validation.dart';
+import 'work_session.dart';
 
 class CreateJobProfilePage extends StatefulWidget {
   const CreateJobProfilePage({super.key, this.initialProfile});
@@ -19,15 +21,19 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _payRateController = TextEditingController();
-  final TextEditingController _overtimeThresholdController = TextEditingController();
-  final TextEditingController _overtimeMultiplierController = TextEditingController();
-  final TextEditingController _payDayOfMonthController = TextEditingController();
+  final TextEditingController _overtimeThresholdController =
+      TextEditingController();
+  final TextEditingController _overtimeMultiplierController =
+      TextEditingController();
+  final TextEditingController _payDayOfMonthController =
+      TextEditingController();
 
   final FocusNode _nameFocusNode = FocusNode();
 
   bool _nameTouched = false;
   bool _submitAttempted = false;
   bool _isSubmitting = false;
+  late DateTime _payRateEffectiveDate;
 
   PayPeriod? _payPeriod;
   Weekday? _payDayOfWeek;
@@ -41,6 +47,8 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
   @override
   void initState() {
     super.initState();
+    final DateTime now = DateTime.now();
+    _payRateEffectiveDate = DateTime(now.year, now.month, now.day);
     _nameFocusNode.addListener(_handleNameBlurValidation);
     _overtimeThresholdController.addListener(_handleOvertimeThresholdChanged);
     _populateFromInitialProfile();
@@ -58,18 +66,23 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
     _payPeriod = profile.payPeriod;
     _payDayOfWeek = profile.payPeriodEndDayOfWeek;
     _payDayOfMonth = profile.payPeriodEndDayOfMonth;
-    _payDayOfMonthController.text = profile.payPeriodEndDayOfMonth?.toString() ?? '';
+    _payDayOfMonthController.text =
+        profile.payPeriodEndDayOfMonth?.toString() ?? '';
     _overtimePaid = profile.overtimePaid;
     _overtimeMode = profile.payPeriod == PayPeriod.daily
         ? OvertimeMode.daily
         : profile.overtimeMode;
-    _overtimeThresholdController.text = profile.overtimeThresholdHours?.toString() ?? '';
-    _overtimeMultiplierController.text = profile.overtimeMultiplier?.toStringAsFixed(2) ?? '';
+    _overtimeThresholdController.text =
+        profile.overtimeThresholdHours?.toString() ?? '';
+    _overtimeMultiplierController.text =
+        profile.overtimeMultiplier?.toStringAsFixed(2) ?? '';
   }
 
   @override
   void dispose() {
-    _overtimeThresholdController.removeListener(_handleOvertimeThresholdChanged);
+    _overtimeThresholdController.removeListener(
+      _handleOvertimeThresholdChanged,
+    );
     _nameController.dispose();
     _payRateController.dispose();
     _overtimeThresholdController.dispose();
@@ -113,25 +126,65 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
   }
 
   List<String> _payRateErrors() {
-    final String raw = _payRateController.text.trim();
-    final List<String> errors = <String>[];
+    return payRateValidationErrors(_payRateController.text);
+  }
 
-    final RegExp twoDecimalsPattern = RegExp(r'^\d+\.\d{2}$');
-    final double? parsed = double.tryParse(raw);
-
-    if (parsed == null || parsed <= 0) {
-      errors.add('Enter a positive non-zero pay rate.');
+  bool get _payRateChanged {
+    if (!_isEditing) {
+      return false;
     }
+    final double? newPayRate = double.tryParse(_payRateController.text.trim());
+    return newPayRate != null &&
+        newPayRate.isFinite &&
+        newPayRate != widget.initialProfile!.payRate;
+  }
 
-    if (!twoDecimalsPattern.hasMatch(raw)) {
-      errors.add('Enter pay rate with two decimal places; use 0 as the last decimal if needed.');
+  Future<void> _pickPayRateEffectiveDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _payRateEffectiveDate,
+      firstDate: DateTime(1900),
+      lastDate: today,
+    );
+    if (picked != null) {
+      setState(() {
+        _payRateEffectiveDate = DateTime(picked.year, picked.month, picked.day);
+      });
     }
+  }
 
-    return errors;
+  Future<bool> _confirmPayRateChange(double newPayRate) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (BuildContext dialogContext) => AlertDialog(
+            title: const Text('Apply pay rate change?'),
+            content: Text(
+              'This will change the pay rate to ${newPayRate.toStringAsFixed(2)} '
+              'for all work sessions dated ${formatDateOnly(_payRateEffectiveDate)} '
+              'or later, including open drafts. Earlier sessions will keep their '
+              'current rates. Are you sure?',
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Apply change'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   List<String> _payDayOfWeekErrors() {
-    if (_payPeriod == null || _payPeriod == PayPeriod.daily || _payPeriod == PayPeriod.monthly) {
+    if (_payPeriod == null ||
+        _payPeriod == PayPeriod.daily ||
+        _payPeriod == PayPeriod.monthly) {
       return <String>[];
     }
     if (_payDayOfWeek == null) {
@@ -166,7 +219,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
       return <String>[];
     }
 
-    final int? threshold = int.tryParse(_overtimeThresholdController.text.trim());
+    final int? threshold = int.tryParse(
+      _overtimeThresholdController.text.trim(),
+    );
 
     if (_overtimeMode == OvertimeMode.daily) {
       if (threshold == null || threshold < 1 || threshold > 23) {
@@ -209,15 +264,22 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
     if (_payPeriod == PayPeriod.daily) {
       hasValidPayDay = true;
     } else if (_payPeriod == PayPeriod.monthly) {
-      hasValidPayDay = _payDayOfMonth != null && _payDayOfMonth! >= 1 && _payDayOfMonth! <= 31;
+      hasValidPayDay =
+          _payDayOfMonth != null &&
+          _payDayOfMonth! >= 1 &&
+          _payDayOfMonth! <= 31;
     } else {
       hasValidPayDay = _payDayOfWeek != null;
     }
 
     final bool hasOvertimeChoice = _overtimePaid != null;
-    final bool overtimeSelectionValid = _overtimePaid != true || (_isPayPeriodDaily || _overtimeMode != null);
+    final bool overtimeSelectionValid =
+        _overtimePaid != true || (_isPayPeriodDaily || _overtimeMode != null);
 
-    return hasPayPeriod && hasValidPayDay && hasOvertimeChoice && overtimeSelectionValid;
+    return hasPayPeriod &&
+        hasValidPayDay &&
+        hasOvertimeChoice &&
+        overtimeSelectionValid;
   }
 
   Future<void> _handleCreate() async {
@@ -226,7 +288,8 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
       _nameTouched = true;
     });
 
-    final bool hasNoTextErrors = _nameErrors().isEmpty && _payRateErrors().isEmpty;
+    final bool hasNoTextErrors =
+        _nameErrors().isEmpty && _payRateErrors().isEmpty;
     final bool hasNoOvertimeErrors =
         _overtimeModeErrors().isEmpty &&
         _overtimeThresholdErrors().isEmpty &&
@@ -238,24 +301,32 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
         return;
       }
       // Determine the appropriate error message
-      final String errorMessage = !hasAllSelections && (!hasNoTextErrors || !hasNoOvertimeErrors)
+      final String errorMessage =
+          !hasAllSelections && (!hasNoTextErrors || !hasNoOvertimeErrors)
           ? 'Please fill in required fields and correct errors.'
           : 'Please correct errors before submitting.';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMessage),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(errorMessage)));
       return;
     }
 
     final double payRate = double.parse(_payRateController.text.trim());
+    if (_payRateChanged && !await _confirmPayRateChange(payRate)) {
+      return;
+    }
 
     final bool overtimePaid = _overtimePaid ?? false;
-    final OvertimeMode? overtimeMode = overtimePaid ? (_isPayPeriodDaily ? OvertimeMode.daily : _overtimeMode) : null;
-    final int? overtimeThreshold = overtimePaid ? int.tryParse(_overtimeThresholdController.text.trim()) : null;
-    final double? overtimeMultiplier = overtimePaid ? double.tryParse(_overtimeMultiplierController.text.trim()) : null;
+    final OvertimeMode? overtimeMode = overtimePaid
+        ? (_isPayPeriodDaily ? OvertimeMode.daily : _overtimeMode)
+        : null;
+    final int? overtimeThreshold = overtimePaid
+        ? int.tryParse(_overtimeThresholdController.text.trim())
+        : null;
+    final double? overtimeMultiplier = overtimePaid
+        ? double.tryParse(_overtimeMultiplierController.text.trim())
+        : null;
 
     final JobProfile profile = JobProfile(
       id: widget.initialProfile?.id,
@@ -278,7 +349,12 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
       final int affectedRows;
       final int profileId;
       if (_isEditing) {
-        affectedRows = await JobProfileDatabase.instance.updateJobProfile(profile);
+        affectedRows = _payRateChanged
+            ? await JobProfileDatabase.instance.updateJobProfileAndApplyPayRate(
+                profile: profile,
+                effectiveFrom: _payRateEffectiveDate,
+              )
+            : await JobProfileDatabase.instance.updateJobProfile(profile);
         profileId = profile.id!;
       } else {
         profileId = await JobProfileDatabase.instance.createJobProfile(profile);
@@ -290,7 +366,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
       }
       if (affectedRows == 0) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save profile. Please try again.')),
+          const SnackBar(
+            content: Text('Could not save profile. Please try again.'),
+          ),
         );
         return;
       }
@@ -301,9 +379,7 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save profile. Please try again.'),
-        ),
+        SnackBar(content: Text('Could not save profile. Please try again.')),
       );
     } finally {
       if (mounted) {
@@ -342,18 +418,32 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> nameErrors = (_nameTouched || _submitAttempted) ? _nameErrors() : <String>[];
-    final List<String> payRateErrors = _submitAttempted ? _payRateErrors() : <String>[];
-    final List<String> overtimeModeErrors = _submitAttempted ? _overtimeModeErrors() : <String>[];
-    final List<String> overtimeThresholdErrors = _submitAttempted ? _overtimeThresholdErrors() : <String>[];
-    final List<String> overtimeMultiplierErrors = _submitAttempted ? _overtimeMultiplierErrors() : <String>[];
+    final List<String> nameErrors = (_nameTouched || _submitAttempted)
+        ? _nameErrors()
+        : <String>[];
+    final List<String> payRateErrors = _submitAttempted
+        ? _payRateErrors()
+        : <String>[];
+    final List<String> overtimeModeErrors = _submitAttempted
+        ? _overtimeModeErrors()
+        : <String>[];
+    final List<String> overtimeThresholdErrors = _submitAttempted
+        ? _overtimeThresholdErrors()
+        : <String>[];
+    final List<String> overtimeMultiplierErrors = _submitAttempted
+        ? _overtimeMultiplierErrors()
+        : <String>[];
 
     final bool showOvertimeThresholdInput =
-        _overtimePaid == true && (_isPayPeriodDaily || _overtimeMode != null) && overtimeModeErrors.isEmpty;
+        _overtimePaid == true &&
+        (_isPayPeriodDaily || _overtimeMode != null) &&
+        overtimeModeErrors.isEmpty;
     final bool showOvertimeMultiplierInput = showOvertimeThresholdInput;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEditing ? 'Edit Job Profile' : 'Create Job Profile')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Edit Job Profile' : 'Create Job Profile'),
+      ),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -374,13 +464,49 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _payRateController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
-                    labelText: 'Pay rate (e.g. 15.00)',
+                    labelText: 'Default pay rate (e.g. 15.00)',
                     border: OutlineInputBorder(),
                   ),
+                  onChanged: (_) => setState(() {}),
                 ),
                 _buildErrorList(payRateErrors),
+                if (_payRateChanged) ...<Widget>[
+                  const SizedBox(height: 12),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Effective from',
+                      border: OutlineInputBorder(),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: InkWell(
+                            onTap: _pickPayRateEffectiveDate,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Text(
+                                formatDateOnly(_payRateEffectiveDate),
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Choose effective date',
+                          onPressed: _pickPayRateEffectiveDate,
+                          icon: const Icon(Icons.calendar_month),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Existing sessions on or after this date will receive this rate. Choose today or a past date.',
+                  ),
+                ],
                 const SizedBox(height: 16),
                 DropdownButtonFormField<PayPeriod>(
                   initialValue: _payPeriod,
@@ -415,7 +541,8 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                 ),
                 if (_submitAttempted && _payPeriod == null)
                   _buildErrorList(<String>['Please choose a pay period.']),
-                if (_payPeriod == PayPeriod.weekly || _payPeriod == PayPeriod.biweekly) ...<Widget>[
+                if (_payPeriod == PayPeriod.weekly ||
+                    _payPeriod == PayPeriod.biweekly) ...<Widget>[
                   const SizedBox(height: 16),
                   DropdownButtonFormField<Weekday>(
                     initialValue: _payDayOfWeek,
@@ -437,7 +564,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                       });
                     },
                   ),
-                  _buildErrorList(_submitAttempted ? _payDayOfWeekErrors() : <String>[]),
+                  _buildErrorList(
+                    _submitAttempted ? _payDayOfWeekErrors() : <String>[],
+                  ),
                 ] else if (_payPeriod == PayPeriod.monthly) ...<Widget>[
                   const SizedBox(height: 16),
                   TextField(
@@ -453,7 +582,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                       });
                     },
                   ),
-                  _buildErrorList(_submitAttempted ? _payDayOfMonthErrors() : <String>[]),
+                  _buildErrorList(
+                    _submitAttempted ? _payDayOfMonthErrors() : <String>[],
+                  ),
                 ],
                 const SizedBox(height: 16),
                 DropdownButtonFormField<bool>(
@@ -481,7 +612,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                   },
                 ),
                 if (_submitAttempted && _overtimePaid == null)
-                  _buildErrorList(<String>['Please choose paid or unpaid overtime.']),
+                  _buildErrorList(<String>[
+                    'Please choose paid or unpaid overtime.',
+                  ]),
                 if (_overtimePaid == true) ...<Widget>[
                   const SizedBox(height: 16),
                   if (_isPayPeriodDaily)
@@ -499,16 +632,19 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                         labelText: 'Overtime applies',
                         border: const OutlineInputBorder(),
                         fillColor: _payPeriod == null
-                            ? Theme.of(context).colorScheme.surfaceContainerHighest
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest
                             : null,
                         filled: _payPeriod == null,
                       ),
                       items: OvertimeMode.values
                           .map(
-                            (OvertimeMode mode) => DropdownMenuItem<OvertimeMode>(
-                              value: mode,
-                              child: Text(overtimeModeLabel(mode)),
-                            ),
+                            (OvertimeMode mode) =>
+                                DropdownMenuItem<OvertimeMode>(
+                                  value: mode,
+                                  child: Text(overtimeModeLabel(mode)),
+                                ),
                           )
                           .toList(),
                       onChanged: _payPeriod == null
@@ -529,7 +665,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                     controller: _overtimeThresholdController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: _isPayPeriodDaily || _overtimeMode == OvertimeMode.daily
+                      labelText:
+                          _isPayPeriodDaily ||
+                              _overtimeMode == OvertimeMode.daily
                           ? 'Hours before overtime (1-23)'
                           : 'Hours before overtime (23-${_maxOvertimeThresholdByPayPeriod()})',
                       border: const OutlineInputBorder(),
@@ -541,7 +679,9 @@ class _CreateJobProfilePageState extends State<CreateJobProfilePage> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _overtimeMultiplierController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Overtime multiplier (> 1.00 - 10.00)',
                       border: OutlineInputBorder(),

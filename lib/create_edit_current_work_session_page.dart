@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart';
+import 'pay_rate_validation.dart';
 import 'work_session.dart';
+import 'work_session_pay_rate_field.dart';
 import 'work_session_view_model.dart';
 
 class CreateEditCurrentWorkSessionPage extends StatefulWidget {
@@ -26,6 +28,8 @@ class _CreateEditCurrentWorkSessionPageState
   WorkSessionViewModel? _viewModel;
   bool _isLoading = true;
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _payRateController = TextEditingController();
+  bool _payRateSubmitAttempted = false;
 
   @override
   void initState() {
@@ -45,6 +49,7 @@ class _CreateEditCurrentWorkSessionPageState
     setState(() {
       _viewModel = vm;
       _noteController.text = vm.session.note;
+      _payRateController.text = vm.session.payRate.toStringAsFixed(2);
       _isLoading = false;
     });
 
@@ -70,6 +75,7 @@ class _CreateEditCurrentWorkSessionPageState
     _viewModel?.removeListener(_syncNoteIfNeeded);
     _viewModel?.dispose();
     _noteController.dispose();
+    _payRateController.dispose();
     super.dispose();
   }
 
@@ -146,11 +152,49 @@ class _CreateEditCurrentWorkSessionPageState
   }
 
   Future<void> _saveAndExit(WorkSessionViewModel vm) async {
+    if (!_validateAndSetPayRate(vm)) {
+      return;
+    }
     await vm.saveOnExit();
     if (!mounted) {
       return;
     }
     Navigator.of(context).pop(false);
+  }
+
+  bool _validateAndSetPayRate(WorkSessionViewModel vm) {
+    final List<String> errors = payRateValidationErrors(
+      _payRateController.text,
+    );
+    if (errors.isNotEmpty) {
+      setState(() {
+        _payRateSubmitAttempted = true;
+      });
+      return false;
+    }
+    vm.setPayRate(double.parse(_payRateController.text.trim()));
+    return true;
+  }
+
+  void _onPayRateChanged(WorkSessionViewModel vm, String value) {
+    setState(() {
+      _payRateSubmitAttempted = false;
+    });
+    if (payRateValidationErrors(value).isEmpty) {
+      vm.setPayRate(double.parse(value.trim()));
+    }
+  }
+
+  String? _payRateError(WorkSessionViewModel vm) {
+    if (_payRateSubmitAttempted) {
+      final List<String> errors = payRateValidationErrors(
+        _payRateController.text,
+      );
+      if (errors.isNotEmpty) {
+        return errors.first;
+      }
+    }
+    return vm.errorFor('payRate');
   }
 
   @override
@@ -197,6 +241,14 @@ class _CreateEditCurrentWorkSessionPageState
                       errorText: vm.errorFor('sessionDate'),
                       onTap: () => _pickDate(vm),
                       onUndo: vm.dateChanged() ? vm.undoDate : null,
+                    ),
+                    const SizedBox(height: 12),
+                    WorkSessionPayRateField(
+                      controller: _payRateController,
+                      isEditable: true,
+                      errorText: _payRateError(vm),
+                      onChanged: (String value) =>
+                          _onPayRateChanged(vm, value),
                     ),
                     const SizedBox(height: 12),
                     _TimeFieldCard(
@@ -303,6 +355,9 @@ class _CreateEditCurrentWorkSessionPageState
                             onPressed: vm.isBusy
                                 ? null
                                 : () async {
+                                    if (!_validateAndSetPayRate(vm)) {
+                                      return;
+                                    }
                                     final ScaffoldMessengerState messenger =
                                         ScaffoldMessenger.of(context);
                                     await vm.saveChanges();
@@ -322,6 +377,9 @@ class _CreateEditCurrentWorkSessionPageState
                             onPressed: vm.isBusy
                                 ? null
                                 : () async {
+                                    if (!_validateAndSetPayRate(vm)) {
+                                      return;
+                                    }
                                     final ScaffoldMessengerState messenger =
                                         ScaffoldMessenger.of(context);
                                     final NavigatorState navigator =

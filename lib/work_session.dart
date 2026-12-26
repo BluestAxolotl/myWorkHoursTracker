@@ -5,6 +5,7 @@ class WorkSession {
     this.id,
     required this.jobProfileId,
     required this.sessionDate,
+    required this.payRate,
     this.clockInTime,
     this.clockOutTime,
     this.break1StartTime,
@@ -27,6 +28,7 @@ class WorkSession {
   final int? id;
   final int jobProfileId;
   final DateTime sessionDate;
+  final double payRate;
   final String? clockInTime;
   final String? clockOutTime;
   final String? break1StartTime;
@@ -45,11 +47,15 @@ class WorkSession {
   final int breakCount;
   final String note;
 
-  static WorkSession emptyForJobProfile(int jobProfileId) {
+  static WorkSession emptyForJobProfile(
+    int jobProfileId, {
+    required double payRate,
+  }) {
     final DateTime now = DateTime.now();
     return WorkSession(
       jobProfileId: jobProfileId,
       sessionDate: DateTime(now.year, now.month, now.day),
+      payRate: payRate,
     );
   }
 
@@ -57,6 +63,7 @@ class WorkSession {
     int? id,
     int? jobProfileId,
     DateTime? sessionDate,
+    double? payRate,
     String? clockInTime,
     String? clockOutTime,
     String? break1StartTime,
@@ -93,6 +100,7 @@ class WorkSession {
       id: id ?? this.id,
       jobProfileId: jobProfileId ?? this.jobProfileId,
       sessionDate: sessionDate ?? this.sessionDate,
+      payRate: payRate ?? this.payRate,
       clockInTime: clearClockInTime ? null : (clockInTime ?? this.clockInTime),
       clockOutTime: clearClockOutTime ? null : (clockOutTime ?? this.clockOutTime),
       break1StartTime: clearBreak1StartTime
@@ -216,6 +224,7 @@ class WorkSession {
       'id': id,
       'job_profile_id': jobProfileId,
       'session_date': formatDateOnly(sessionDate),
+      'pay_rate': payRate.toStringAsFixed(2),
       'clock_in_time': clockInTime,
       'clock_out_time': clockOutTime,
       'break_count': breakCount,
@@ -241,6 +250,7 @@ class WorkSession {
       id: map['id'] as int?,
       jobProfileId: map['job_profile_id'] as int,
       sessionDate: parseDateOnly((map['session_date'] ?? '').toString()),
+      payRate: double.parse((map['pay_rate'] ?? '0').toString()),
       clockInTime: map['clock_in_time'] as String?,
       clockOutTime: map['clock_out_time'] as String?,
       breakCount: (map['break_count'] as int? ?? 0).clamp(0, 5),

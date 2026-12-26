@@ -12,6 +12,7 @@ WorkSession _session({
   return WorkSession(
     jobProfileId: 1,
     sessionDate: date,
+    payRate: 10.0,
     clockInTime: clockIn,
     clockOutTime: clockOut,
   );
@@ -147,6 +148,42 @@ void main() {
     expect(summary.regularPay, 90);
     expect(summary.overtimePay, 60);
     expect(summary.totalPay, 150);
+  });
+
+  test('period overtime applies each session pay rate in work order', () {
+    const JobProfile profile = JobProfile(
+      id: 1,
+      name: 'Store',
+      payRate: 30.0,
+      payPeriod: PayPeriod.weekly,
+      payPeriodEndDayOfWeek: Weekday.fri,
+      overtimePaid: true,
+      overtimeMode: OvertimeMode.byPayPeriod,
+      overtimeThresholdHours: 12,
+      overtimeMultiplier: 1.5,
+    );
+
+    final List<WorkSession> sessions = <WorkSession>[
+      _session(date: DateTime(2026, 5, 4), clockIn: '09:00', clockOut: '17:00')
+          .copyWith(payRate: 10.0),
+      _session(date: DateTime(2026, 5, 5), clockIn: '09:00', clockOut: '17:00')
+          .copyWith(payRate: 20.0),
+      _session(date: DateTime(2026, 5, 6), clockIn: '09:00', clockOut: '17:00')
+          .copyWith(payRate: 30.0),
+    ];
+
+    final JobProfileTotalsSummary summary = JobProfileTotalsCalculator.calculate(
+      profile: profile,
+      sessions: sessions,
+      viewMode: TotalsViewMode.payPeriod,
+      referenceDate: DateTime(2026, 5, 6),
+    );
+
+    expect(summary.regularHours, 12);
+    expect(summary.overtimeHours, 12);
+    expect(summary.regularPay, 160);
+    expect(summary.overtimePay, 480);
+    expect(summary.totalPay, 640);
   });
 
   test('yearly view sums multiple pay periods in the current year', () {

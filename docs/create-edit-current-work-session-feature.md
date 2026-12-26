@@ -4,6 +4,8 @@
 
 This feature enables users to create and edit work sessions for a specific job profile. A work session records the hours worked on a given date, including clock-in/clock-out times, breaks (0–5), an optional lunch break, optional notes, and validation against overlapping existing sessions.
 
+Each session stores its own pay rate, which defaults to the job profile's current default when a new session is created. The rate can be edited in the session form.
+
 Work sessions are persisted in two states:
 1. **Draft** (temporary): Saved as the user types via `temp_work_sessions` table
 2. **Finalized** (permanent): Saved to `work_sessions` table when explicitly finished
@@ -15,7 +17,7 @@ The feature is accessed via a button on the job profile details page, with a lab
 ### Encrypted SQLite Storage
 - Work sessions are stored in an encrypted SQLite database using `sqflite_sqlcipher` with the temporary password `myWorkHoursTracker_local_key_v1`.
 - Database file: `work_hours_tracker.db`
-- Schema version: 3 (with migration support for future updates)
+- Schema version: 5 (with migrations for profile settings, session rates, and future updates)
 
 ### Tables
 
@@ -27,6 +29,7 @@ The feature is accessed via a button on the job profile details page, with a lab
 - **Columns**:
   - `job_profile_id` (INTEGER NOT NULL UNIQUE): Links draft to a specific job profile
   - `session_date` (TEXT NOT NULL): ISO 8601 formatted date of the work session
+  - `pay_rate` (TEXT NOT NULL): Hourly pay rate for this session
   - `clock_in_time` (TEXT): Time in HH:MM format
   - `clock_out_time` (TEXT): Time in HH:MM format
   - `break_count` (INTEGER): Number of breaks recorded (0–5)
@@ -81,7 +84,12 @@ The feature is accessed via a button on the job profile details page, with a lab
   - Required: Must have a date (always satisfied due to auto-fill)
   - No future dates allowed (enforced by date picker)
 
-#### 2) Clock-In Time
+#### 2) Pay Rate
+- **Input type**: Positive pay rate with two decimal places
+- **Default value**: The job profile's current default rate for new sessions
+- **Validation**: A positive, non-zero value with exactly two decimal places is required
+
+#### 3) Clock-In Time
 - **Input type**: Time picker (tappable card)
 - **Display**: Formatted per app settings (12 hr or 24 hr)
 - **Timestamp button**: Tappable clock icon to set time to now
@@ -92,7 +100,7 @@ The feature is accessed via a button on the job profile details page, with a lab
   - Must not overlap with any break or lunch time
   - Error message: "This time overlaps with [break/lunch]"
 
-#### 3) Break Fields (0–5 Breaks)
+#### 4) Break Fields (0–5 Breaks)
 - **Input type**: For each break, two time picker cards (start and end)
 - **Display**: Formatted per app settings
 - **Timestamp buttons**: Clock icons for each time to set to now
@@ -107,7 +115,7 @@ The feature is accessed via a button on the job profile details page, with a lab
   - Break times must not be equal (start != end)
   - Error messages: "This time overlaps with [break/lunch/clock-out]"
 
-#### 4) Lunch Break (Optional)
+#### 5) Lunch Break (Optional)
 - **Input type**: Toggle button ("Add lunch" / "Remove lunch")
 - **When enabled**: Two time picker cards appear for lunch start and end times
 - **Display**: Formatted per app settings
@@ -119,7 +127,7 @@ The feature is accessed via a button on the job profile details page, with a lab
   - Lunch start must not equal lunch end
   - Error messages: "This time overlaps with [break/clock-in/clock-out]"
 
-#### 5) Clock-Out Time
+#### 6) Clock-Out Time
 - **Input type**: Time picker (tappable card)
 - **Display**: Formatted per app settings
 - **Timestamp button**: Clock icon to set to now
@@ -129,7 +137,7 @@ The feature is accessed via a button on the job profile details page, with a lab
   - Must be after clock-in time
   - Must not overlap with any break or lunch time
 
-#### 6) Session Note (Optional)
+#### 7) Session Note (Optional)
 - **Input type**: Multi-line text field (3 lines visible)
 - **Max length**: 200 characters
 - **Character counter**: Displayed below field
@@ -224,6 +232,7 @@ The feature is accessed via a button on the job profile details page, with a lab
 **Fields**:
 - `jobProfileId`: Links session to a job profile
 - `sessionDate`: Date in ISO 8601 format
+- `payRate`: Hourly rate stored for this work session
 - `clockInTime`, `clockOutTime`: Times in HH:MM format
 - `breakCount`: Number of breaks (0–5)
 - `break1StartTime` to `break5EndTime`: Individual break times
@@ -274,6 +283,7 @@ The feature is accessed via a button on the job profile details page, with a lab
 ## Files Changed
 
 - `lib/work_session.dart`: Work session data model
+- `lib/job_profile_database.dart`: Session rate persistence and schema migration
 - `lib/work_session_view_model.dart`: MVVM ViewModel for form logic
 - `lib/work_session_validation.dart`: Validation utilities for time overlaps and required fields
 - `lib/create_edit_current_work_session_page.dart`: Form page UI

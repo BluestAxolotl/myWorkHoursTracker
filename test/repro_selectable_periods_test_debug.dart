@@ -23,8 +23,8 @@ void main() {
       final DateTime now = DateTime(2026, 5, 6);
 
       final List<WorkSession> sessions = <WorkSession>[
-        WorkSession(jobProfileId: 1, sessionDate: DateTime(2026, 4, 26), clockInTime: '09:00', clockOutTime: '17:00'),
-        WorkSession(jobProfileId: 1, sessionDate: DateTime(2026, 4, 20), clockInTime: '09:00', clockOutTime: '17:00'),
+        WorkSession(jobProfileId: 1, sessionDate: DateTime(2026, 4, 26), payRate: 10, clockInTime: '09:00', clockOutTime: '17:00'),
+        WorkSession(jobProfileId: 1, sessionDate: DateTime(2026, 4, 20), payRate: 10, clockInTime: '09:00', clockOutTime: '17:00'),
       ];
 
       final List<PeriodWindow> selectable = JobProfileTotalsCalculator.buildSelectablePayPeriods(profile, sessions, now: now);
