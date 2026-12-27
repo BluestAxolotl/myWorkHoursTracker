@@ -17,6 +17,7 @@ WorkSession _session({
   return WorkSession(
     jobProfileId: 1,
     sessionDate: date,
+    payRate: 10.0,
     clockInTime: clockIn,
     clockOutTime: clockOut,
     breakCount: breakCount,
@@ -40,6 +41,19 @@ void main() {
     final Map<String, String> errors = WorkSessionValidation.validateRequiredFields(session);
 
     expect(errors, isEmpty);
+  });
+
+  test('required fields validation rejects a non-positive session rate', () {
+    final WorkSession session = _session(
+      date: DateTime(2026, 4, 25),
+      clockIn: '09:00',
+      clockOut: '17:00',
+    ).copyWith(payRate: 0);
+
+    expect(
+      WorkSessionValidation.validateRequiredFields(session)['payRate'],
+      'Enter a positive non-zero pay rate.',
+    );
   });
 
   test('internal overlap validation detects break inside clock range and break collision', () {

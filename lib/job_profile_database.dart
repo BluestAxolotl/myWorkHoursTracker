@@ -17,7 +17,7 @@ class JobProfileDatabase {
   static const String _jobProfilesTable = 'job_profiles';
   static const String _workSessionsTable = 'work_sessions';
   static const String _tempWorkSessionsTable = 'temp_work_sessions';
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 5;
 
   Database? _database;
 
@@ -232,6 +232,7 @@ class JobProfileDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_profile_id INTEGER NOT NULL,
         session_date TEXT NOT NULL,
+        pay_rate TEXT NOT NULL,
         clock_in_time TEXT,
         clock_out_time TEXT,
         break_count INTEGER NOT NULL DEFAULT 0,
@@ -259,6 +260,7 @@ class JobProfileDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_profile_id INTEGER NOT NULL UNIQUE,
         session_date TEXT NOT NULL,
+        pay_rate TEXT NOT NULL,
         clock_in_time TEXT,
         clock_out_time TEXT,
         break_count INTEGER NOT NULL DEFAULT 0,
@@ -386,6 +388,31 @@ class JobProfileDatabase {
       ''');
     }
 
+    if (oldVersion < 5) {
+      await db.execute(
+        "ALTER TABLE $_workSessionsTable ADD COLUMN pay_rate TEXT NOT NULL DEFAULT '0.00'",
+      );
+      await db.execute(
+        "ALTER TABLE $_tempWorkSessionsTable ADD COLUMN pay_rate TEXT NOT NULL DEFAULT '0.00'",
+      );
+      await db.execute('''
+        UPDATE $_workSessionsTable
+        SET pay_rate = COALESCE(
+          (SELECT pay_rate FROM $_jobProfilesTable
+           WHERE $_jobProfilesTable.id = $_workSessionsTable.job_profile_id),
+          '0.00'
+        )
+      ''');
+      await db.execute('''
+        UPDATE $_tempWorkSessionsTable
+        SET pay_rate = COALESCE(
+          (SELECT pay_rate FROM $_jobProfilesTable
+           WHERE $_jobProfilesTable.id = $_tempWorkSessionsTable.job_profile_id),
+          '0.00'
+        )
+      ''');
+    }
+
     if (newVersion > _databaseVersion) {
       return;
     }
@@ -418,6 +445,59 @@ class JobProfileDatabase {
       where: 'id = ?',
       whereArgs: <Object>[id],
     );
+  }
+
+  Future<int> updateJobProfileAndApplyPayRate({
+    required JobProfile profile,
+    required DateTime effectiveFrom,
+  }) async {
+    final int? id = profile.id;
+    if (id == null) {
+      throw ArgumentError('Cannot update a job profile without an id.');
+    }
+
+    final Database db = await database;
+    final String effectiveDate = formatDateOnly(effectiveFrom);
+    return db.transaction<int>((Transaction txn) async {
+      final int profileRows = await txn.update(
+        _jobProfilesTable,
+        profile.toMap(),
+        where: 'id = ?',
+        whereArgs: <Object>[id],
+      );
+      if (profileRows == 0) {
+        return 0;
+      }
+
+      final Map<String, Object?> rate = <String, Object?>{
+        'pay_rate': profile.payRate.toStringAsFixed(2),
+      };
+      await txn.update(
+        _workSessionsTable,
+        rate,
+        where: 'job_profile_id = ? AND session_date >= ?',
+        whereArgs: <Object>[id, effectiveDate],
+      );
+      await txn.update(
+        _tempWorkSessionsTable,
+        rate,
+        where: 'job_profile_id = ? AND session_date >= ?',
+        whereArgs: <Object>[id, effectiveDate],
+      );
+
+      return profileRows;
+    });
+  }
+
+  Future<JobProfile?> getJobProfileById(int id) async {
+    final Database db = await database;
+    final List<Map<String, Object?>> rows = await db.query(
+      _jobProfilesTable,
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : JobProfile.fromMap(rows.first);
   }
 
   Future<int> deleteJobProfile(int id) async {

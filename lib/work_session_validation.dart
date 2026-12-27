@@ -6,6 +6,10 @@ class WorkSessionValidation {
   static Map<String, String> validateRequiredFields(WorkSession session) {
     final Map<String, String> errors = <String, String>{};
 
+    if (!session.payRate.isFinite || session.payRate <= 0) {
+      errors['payRate'] = 'Enter a positive non-zero pay rate.';
+    }
+
     if (session.clockInTime == null) {
       errors['clockInTime'] = 'Required';
     }

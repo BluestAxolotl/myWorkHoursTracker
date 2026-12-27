@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'job_profile.dart';
 import 'job_profile_database.dart';
 import 'work_session.dart';
 import 'work_session_validation.dart';
@@ -48,6 +49,11 @@ class WorkSessionViewModel extends ChangeNotifier {
       );
     }
 
+    final JobProfile? profile = await db.getJobProfileById(jobProfileId);
+    if (profile == null) {
+      throw StateError('Job profile $jobProfileId was not found.');
+    }
+
     final WorkSession? mostRecent =
         await db.getMostRecentFinalizedWorkSession(jobProfileId);
 
@@ -55,6 +61,7 @@ class WorkSessionViewModel extends ChangeNotifier {
     WorkSession base = WorkSession(
       jobProfileId: jobProfileId,
       sessionDate: DateTime(now.year, now.month, now.day),
+      payRate: profile.payRate,
       breakCount: mostRecent?.breakCount ?? 0,
       hasLunch: mostRecent?.hasLunch ?? false,
     );
@@ -77,12 +84,17 @@ class WorkSessionViewModel extends ChangeNotifier {
     JobProfileDatabase? database,
   }) async {
     final JobProfileDatabase db = database ?? JobProfileDatabase.instance;
+    final JobProfile? profile = await db.getJobProfileById(jobProfileId);
+    if (profile == null) {
+      throw StateError('Job profile $jobProfileId was not found.');
+    }
     final WorkSession? mostRecent =
         await db.getMostRecentFinalizedWorkSession(jobProfileId);
 
     WorkSession base = WorkSession(
       jobProfileId: jobProfileId,
       sessionDate: DateTime(initialDate.year, initialDate.month, initialDate.day),
+      payRate: profile.payRate,
       breakCount: mostRecent?.breakCount ?? 0,
       hasLunch: mostRecent?.hasLunch ?? false,
     );
@@ -193,6 +205,12 @@ class WorkSessionViewModel extends ChangeNotifier {
   void setNote(String value) {
     _session = _session.copyWith(note: value);
     clearError('note');
+    notifyListeners();
+  }
+
+  void setPayRate(double value) {
+    _session = _session.copyWith(payRate: value);
+    clearError('payRate');
     notifyListeners();
   }
 

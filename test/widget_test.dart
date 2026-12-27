@@ -8,6 +8,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myworkhourstracker/job_profile.dart';
+import 'package:myworkhourstracker/work_session.dart';
 
 void main() {
   test('Pay period day conversion works', () {
@@ -64,5 +65,19 @@ void main() {
     expect(parsed.payPeriodEndDayOfMonth, 15);
     expect(parsed.payPeriodEndDayOfWeek, isNull);
     expect(parsed.overtimePaid, false);
+  });
+
+  test('WorkSession map serialization preserves its pay rate', () {
+    final WorkSession session = WorkSession(
+      id: 8,
+      jobProfileId: 5,
+      sessionDate: DateTime(2026, 12, 25),
+      payRate: 18.75,
+    );
+
+    final WorkSession parsed = WorkSession.fromMap(session.toMap());
+
+    expect(parsed.id, 8);
+    expect(parsed.payRate, 18.75);
   });
 }

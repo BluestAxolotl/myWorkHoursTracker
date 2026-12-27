@@ -89,6 +89,7 @@ class _JobProfileLongFormState extends State<JobProfileLongForm> {
     super.didUpdateWidget(oldWidget);
     if (!jobProfileSettingsEqual(oldWidget.profile, widget.profile)) {
       _totalsSectionKey.currentState?.refreshTotals();
+      _graphSectionKey.currentState?.refreshGraph();
       _calendarRefreshToken++;
     }
   }

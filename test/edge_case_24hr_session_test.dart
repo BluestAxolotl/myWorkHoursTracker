@@ -23,6 +23,7 @@ void main() {
       WorkSession(
         jobProfileId: 1,
         sessionDate: DateTime(2026, 5, 5),
+        payRate: 10.0,
         clockInTime: '08:00',
         clockOutTime: '08:00', // Same time - 24-hour session
       ),
@@ -69,6 +70,7 @@ void main() {
       WorkSession(
         jobProfileId: 1,
         sessionDate: DateTime(2026, 5, 1),
+        payRate: 10.0,
         clockInTime: '08:00',
         clockOutTime: '08:00',
       ),
@@ -108,6 +110,7 @@ void main() {
       WorkSession(
         jobProfileId: 1,
         sessionDate: DateTime(2026, 5, 5),
+        payRate: 10.0,
         clockInTime: '08:00',
         clockOutTime: '08:00',
       ),

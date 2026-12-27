@@ -24,7 +24,12 @@ void main() {
     final DateTime day = DateTime(2024, 1, 1);
 
     // Create a real view model that loads our single session
-    final WorkSession session = WorkSession(id: 42, jobProfileId: 1, sessionDate: day);
+    final WorkSession session = WorkSession(
+      id: 42,
+      jobProfileId: 1,
+      sessionDate: day,
+      payRate: 0,
+    );
     final JobProfileCalendarViewModel viewModel = await JobProfileCalendarViewModel.create(
       profile: profile,
       sessionsLoader: (int profileId) async => <WorkSession>[session],
