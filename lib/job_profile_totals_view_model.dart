@@ -377,24 +377,21 @@ class JobProfileTotalsCalculator {
     final _DateRange range = viewMode == TotalsViewMode.payPeriod
         ? _currentPayPeriodRange(profile, referenceDate)
         : _currentYearRange(referenceDate);
-    final List<PeriodWindow> windows = viewMode == TotalsViewMode.payPeriod
-        ? <PeriodWindow>[range.window]
-        : _buildYearWindows(profile, referenceDate);
-
     final List<WorkSession> relevantSessions;
     if (viewMode == TotalsViewMode.payPeriod) {
       relevantSessions = sessions
-          .where((WorkSession session) => windows.first.contains(_sessionEndDate(session)))
+          .where(
+            (WorkSession session) =>
+                range.window.contains(_sessionEndDate(session)),
+          )
           .toList();
     } else {
       final DateTime yearStart = range.start!;
       final DateTime yearEndExclusive = range.endExclusive!;
       relevantSessions = sessions.where((WorkSession session) {
         final DateTime endDate = _sessionEndDate(session);
-        if (endDate.isBefore(yearStart) || !endDate.isBefore(yearEndExclusive)) {
-          return false;
-        }
-        return windows.any((PeriodWindow window) => window.contains(endDate));
+        return !endDate.isBefore(yearStart) &&
+            endDate.isBefore(yearEndExclusive);
       }).toList();
     }
 
@@ -409,17 +406,26 @@ class JobProfileTotalsCalculator {
       return _calculateDailyOvertimeSummary(
         profile: profile,
         sessions: relevantSessions,
-        periodCount: viewMode == TotalsViewMode.payPeriod ? 1 : _buildYearWindows(profile, referenceDate).length,
+        periodCount: viewMode == TotalsViewMode.payPeriod
+            ? 1
+            : relevantSessions
+                .map(
+                  (WorkSession session) => _currentPayPeriodRange(
+                    profile,
+                    _sessionEndDate(session),
+                  ).window,
+                )
+                .toSet()
+                .length,
       );
     }
 
     final Map<PeriodWindow, _PeriodAggregate> aggregates = <PeriodWindow, _PeriodAggregate>{};
     for (final WorkSession session in relevantSessions) {
       final DateTime endDate = _sessionEndDate(session);
-      final PeriodWindow window = windows.firstWhere(
-        (PeriodWindow candidate) => candidate.contains(endDate),
-        orElse: () => range.window,
-      );
+      final PeriodWindow window = viewMode == TotalsViewMode.payPeriod
+          ? range.window
+          : _currentPayPeriodRange(profile, endDate).window;
       aggregates.putIfAbsent(window, () => _PeriodAggregate()).add(session);
     }
 
@@ -662,47 +668,6 @@ class JobProfileTotalsCalculator {
       endExclusive: endExclusive,
       window: PeriodWindow(start: start, end: endExclusive.subtract(const Duration(days: 1))),
     );
-  }
-
-  static List<PeriodWindow> _buildYearWindows(JobProfile profile, DateTime referenceDate) {
-    final _DateRange yearRange = _currentYearRange(referenceDate);
-    final DateTime yearStart = yearRange.start!;
-    final DateTime yearEnd = yearRange.endExclusive!.subtract(const Duration(days: 1));
-
-    // Find a window that ends within the year by starting from mid-year.
-    final DateTime mid = DateTime(referenceDate.year, 7, 1);
-    _DateRange midRange = _currentPayPeriodRange(profile, mid);
-
-    PeriodWindow current = midRange.window;
-
-    // If the mid-year window ends after the year, go back until we find one that ends in the year.
-    while (current.end.isAfter(yearEnd)) {
-      current = _previousWindow(profile, current);
-    }
-
-    // If the mid-year window ends before the year starts, go forward until we find one that ends in the year.
-    while (current.end.isBefore(yearStart)) {
-      current = _nextWindow(profile, current);
-    }
-
-    // Now current ends within the year. Walk both directions to collect all windows with end dates in the year.
-    final List<PeriodWindow> windows = <PeriodWindow>[];
-
-    // Walk backwards.
-    PeriodWindow back = current;
-    while (!back.end.isBefore(yearStart)) {
-      windows.insert(0, back);
-      back = _previousWindow(profile, back);
-    }
-
-    // Walk forwards from the next window after current.
-    PeriodWindow forward = _nextWindow(profile, current);
-    while (!forward.end.isAfter(yearEnd)) {
-      windows.add(forward);
-      forward = _nextWindow(profile, forward);
-    }
-
-    return windows;
   }
 
   static PeriodWindow _previousWindow(JobProfile profile, PeriodWindow window) {

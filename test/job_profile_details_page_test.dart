@@ -223,6 +223,72 @@ void main() {
     );
   });
 
+  testWidgets('graph reloads sessions when profile settings change', (
+    WidgetTester tester,
+  ) async {
+    final JobProfile initialProfile = JobProfile(
+      id: 1,
+      name: 'Profile A',
+      payRate: 18.00,
+      payPeriod: PayPeriod.weekly,
+      payPeriodEndDayOfWeek: Weekday.fri,
+      overtimePaid: false,
+    );
+    final ValueNotifier<JobProfile> activeProfile = ValueNotifier<JobProfile>(
+      initialProfile,
+    );
+    int sessionsLoadCount = 0;
+
+    Future<List<WorkSession>> loadSessions(int profileId) async {
+      sessionsLoadCount++;
+      return <WorkSession>[
+        WorkSession(
+          jobProfileId: profileId,
+          sessionDate: DateTime(2026, 5, 9),
+          payRate: activeProfile.value.payRate,
+          clockInTime: '08:00',
+          clockOutTime: '10:00',
+        ),
+      ];
+    }
+
+    const AppSettings testSettings = AppSettings(
+      dateFormat: 'MM/DD/YYYY',
+      timeFormat: '12 hr',
+      currencySymbol: r'$',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<JobProfile>(
+          valueListenable: activeProfile,
+          builder: (BuildContext context, JobProfile profile, Widget? _) {
+            return Scaffold(
+              body: SingleChildScrollView(
+                child: JobProfileLongForm(
+                  profile: profile,
+                  totalsSessionsLoader: loadSessions,
+                  now: DateTime(2026, 5, 10),
+                  appSettings: testSettings,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final int initialSessionsLoadCount = sessionsLoadCount;
+    expect(initialSessionsLoadCount, 3);
+
+    activeProfile.value = initialProfile.copyWith(payRate: 22.00);
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(sessionsLoadCount, initialSessionsLoadCount + 4);
+  });
+
   testWidgets('calendar refreshes when the refresh token changes', (
     WidgetTester tester,
   ) async {

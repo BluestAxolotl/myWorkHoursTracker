@@ -55,15 +55,17 @@ void main() {
     );
 
     final DateTime now = DateTime(2026, 5, 6);
-    final List<PeriodWindow> selectablePeriods = JobProfileTotalsCalculator.buildSelectablePayPeriods(
-      profile,
-      <WorkSession>[],
-      now: now,
-    );
-    final List<int> selectableYears = JobProfileTotalsCalculator.buildSelectableYears(
-      <WorkSession>[],
-      now: now,
-    );
+    final List<PeriodWindow> selectablePeriods =
+        JobProfileTotalsCalculator.buildSelectablePayPeriods(
+          profile,
+          <WorkSession>[],
+          now: now,
+        );
+    final List<int> selectableYears =
+        JobProfileTotalsCalculator.buildSelectableYears(
+          <WorkSession>[],
+          now: now,
+        );
 
     expect(selectablePeriods, hasLength(1));
     expect(
@@ -101,15 +103,20 @@ void main() {
       _session(date: DateTime(2026, 5, 4), clockIn: '09:00', clockOut: '19:00'),
       _session(date: DateTime(2026, 5, 5), clockIn: '09:00', clockOut: '19:00'),
       _session(date: DateTime(2026, 5, 6), clockIn: '09:00', clockOut: '14:00'),
-      _session(date: DateTime(2026, 4, 25), clockIn: '09:00', clockOut: '19:00'),
+      _session(
+        date: DateTime(2026, 4, 25),
+        clockIn: '09:00',
+        clockOut: '19:00',
+      ),
     ];
 
-    final JobProfileTotalsSummary summary = JobProfileTotalsCalculator.calculate(
-      profile: profile,
-      sessions: sessions,
-      viewMode: TotalsViewMode.payPeriod,
-      referenceDate: DateTime(2026, 5, 6),
-    );
+    final JobProfileTotalsSummary summary =
+        JobProfileTotalsCalculator.calculate(
+          profile: profile,
+          sessions: sessions,
+          viewMode: TotalsViewMode.payPeriod,
+          referenceDate: DateTime(2026, 5, 6),
+        );
 
     expect(summary.totalHours, 45);
     expect(summary.regularHours, 40);
@@ -135,12 +142,13 @@ void main() {
       _session(date: DateTime(2026, 5, 6), clockIn: '09:00', clockOut: '10:00'),
     ];
 
-    final JobProfileTotalsSummary summary = JobProfileTotalsCalculator.calculate(
-      profile: profile,
-      sessions: sessions,
-      viewMode: TotalsViewMode.payPeriod,
-      referenceDate: DateTime(2026, 5, 6),
-    );
+    final JobProfileTotalsSummary summary =
+        JobProfileTotalsCalculator.calculate(
+          profile: profile,
+          sessions: sessions,
+          viewMode: TotalsViewMode.payPeriod,
+          referenceDate: DateTime(2026, 5, 6),
+        );
 
     expect(summary.totalHours, 13);
     expect(summary.regularHours, 9);
@@ -164,20 +172,30 @@ void main() {
     );
 
     final List<WorkSession> sessions = <WorkSession>[
-      _session(date: DateTime(2026, 5, 4), clockIn: '09:00', clockOut: '17:00')
-          .copyWith(payRate: 10.0),
-      _session(date: DateTime(2026, 5, 5), clockIn: '09:00', clockOut: '17:00')
-          .copyWith(payRate: 20.0),
-      _session(date: DateTime(2026, 5, 6), clockIn: '09:00', clockOut: '17:00')
-          .copyWith(payRate: 30.0),
+      _session(
+        date: DateTime(2026, 5, 4),
+        clockIn: '09:00',
+        clockOut: '17:00',
+      ).copyWith(payRate: 10.0),
+      _session(
+        date: DateTime(2026, 5, 5),
+        clockIn: '09:00',
+        clockOut: '17:00',
+      ).copyWith(payRate: 20.0),
+      _session(
+        date: DateTime(2026, 5, 6),
+        clockIn: '09:00',
+        clockOut: '17:00',
+      ).copyWith(payRate: 30.0),
     ];
 
-    final JobProfileTotalsSummary summary = JobProfileTotalsCalculator.calculate(
-      profile: profile,
-      sessions: sessions,
-      viewMode: TotalsViewMode.payPeriod,
-      referenceDate: DateTime(2026, 5, 6),
-    );
+    final JobProfileTotalsSummary summary =
+        JobProfileTotalsCalculator.calculate(
+          profile: profile,
+          sessions: sessions,
+          viewMode: TotalsViewMode.payPeriod,
+          referenceDate: DateTime(2026, 5, 6),
+        );
 
     expect(summary.regularHours, 12);
     expect(summary.overtimeHours, 12);
@@ -200,9 +218,21 @@ void main() {
     );
 
     final List<WorkSession> sessions = <WorkSession>[
-      _session(date: DateTime(2026, 4, 25), clockIn: '09:00', clockOut: '19:00'),
-      _session(date: DateTime(2026, 4, 27), clockIn: '09:00', clockOut: '19:00'),
-      _session(date: DateTime(2026, 4, 28), clockIn: '09:00', clockOut: '18:00'),
+      _session(
+        date: DateTime(2026, 4, 25),
+        clockIn: '09:00',
+        clockOut: '19:00',
+      ),
+      _session(
+        date: DateTime(2026, 4, 27),
+        clockIn: '09:00',
+        clockOut: '19:00',
+      ),
+      _session(
+        date: DateTime(2026, 4, 28),
+        clockIn: '09:00',
+        clockOut: '18:00',
+      ),
       _session(date: DateTime(2026, 5, 1), clockIn: '09:00', clockOut: '18:00'),
       _session(date: DateTime(2026, 5, 2), clockIn: '09:00', clockOut: '19:00'),
       _session(date: DateTime(2026, 5, 3), clockIn: '09:00', clockOut: '19:00'),
@@ -212,17 +242,55 @@ void main() {
       _session(date: DateTime(2027, 1, 2), clockIn: '09:00', clockOut: '19:00'),
     ];
 
-    final JobProfileTotalsSummary summary = JobProfileTotalsCalculator.calculate(
-      profile: profile,
-      sessions: sessions,
-      viewMode: TotalsViewMode.yearly,
-      referenceDate: DateTime(2026, 5, 6),
-    );
+    final JobProfileTotalsSummary summary =
+        JobProfileTotalsCalculator.calculate(
+          profile: profile,
+          sessions: sessions,
+          viewMode: TotalsViewMode.yearly,
+          referenceDate: DateTime(2026, 5, 6),
+        );
 
     expect(summary.totalHours, 83);
     expect(summary.regularHours, 78);
     expect(summary.overtimeHours, 5);
     expect(summary.totalPay, 855);
+    expect(summary.periodCount, 2);
+  });
+
+  test('yearly view includes sessions in a pay period ending next year', () {
+    const JobProfile profile = JobProfile(
+      id: 1,
+      name: 'Store',
+      payRate: 20.0,
+      payPeriod: PayPeriod.weekly,
+      payPeriodEndDayOfWeek: Weekday.fri,
+      overtimePaid: false,
+    );
+
+    final List<WorkSession> sessions = <WorkSession>[
+      _session(
+        date: DateTime(2026, 12, 24),
+        clockIn: '09:00',
+        clockOut: '17:00',
+      ).copyWith(payRate: 10.0),
+      _session(
+        date: DateTime(2026, 12, 31),
+        clockIn: '09:00',
+        clockOut: '17:00',
+      ).copyWith(payRate: 20.0),
+    ];
+
+    final JobProfileTotalsSummary summary =
+        JobProfileTotalsCalculator.calculate(
+          profile: profile,
+          sessions: sessions,
+          viewMode: TotalsViewMode.yearly,
+          referenceDate: DateTime(2026, 7, 1),
+        );
+
+    expect(summary.sessionCount, 2);
+    expect(summary.totalHours, 16);
+    expect(summary.totalPay, 240);
     expect(summary.periodCount, 2);
   });
 }
